@@ -35,7 +35,7 @@
         .chip.active { background: #d9fdd3; color: #008069; font-weight: 500; }
         .chip.plus { width: 36px; height: 36px; display: flex; justify-content: center; align-items: center; padding: 0; border-radius: 50%; font-size: 20px; background: #f0f2f5; }
 
-        .screen { display: none; height: calc(100% - 130px); overflow-y: auto; padding-bottom: 80px; }
+        .screen { display: none; height: calc(100% - 70px); overflow-y: auto; overflow-x: hidden; padding-bottom: 10px; }
         .screen.active { display: block; }
 
         .chat-item { display: flex; align-items: center; padding: 12px 15px; cursor: pointer; }
@@ -5473,155 +5473,171 @@ async function loadStatuses() {
     try {
         const res = await fetch('/api/status');
         list = await res.json();
-        // Fetch Real WhatsApp Statuses
+        list.forEach(s => { if (!s.mediaUrl) s.mediaUrl = s.url; });   // 👈 fix broken image
         try {
             const waRes = await fetch('/api/whatsapp-status');
-            const waStatuses = await waRes.json();
-            waStatuses.forEach(ws => {
-                list.push({
-                    _id: ws._id,
-                    userId: ws.senderJid,
-                    userName: ws.senderName,
-                    mediaUrl: ws.mediaUrl,
-                    mediaType: ws.mediaType,
-                    createdAt: ws.createdAt
-                });
-            });
-        } catch(e) { console.warn('WA status fetch failed'); }
+            const wa = await waRes.json();
+            wa.forEach(ws => list.push({
+                _id: ws._id, userId: ws.senderJid, userName: ws.senderName,
+                mediaUrl: ws.mediaUrl, mediaType: ws.mediaType, createdAt: ws.createdAt, phone: ws.phone
+            }));
+        } catch (e) { console.warn('WA status fetch failed'); }
         localStorage.setItem('wa_cached_statuses', JSON.stringify(list));
-    } catch(e) {
+    } catch (e) {
         const cached = localStorage.getItem('wa_cached_statuses');
         if (cached) list = JSON.parse(cached);
     }
 
     const container = document.getElementById('recentUpdatesList');
     if (!container) return;
-
-    // ✅ FIX: Declare myId FIRST, before using it
     const myId = getMyId();
 
-    // Now check if I have a status and update the top "My status" ring
-    const myStatus = list.find(s => s.userId === myId);
-    const myStatusImg = document.querySelector('.my-status .status-ring img');
-    if (myStatusImg && myStatus) {
-        myStatusImg.src = myStatus.mediaUrl;
-    } else if (myStatusImg) {
-        myStatusImg.src = 'https://placehold.co/100x100?text=My';
-    }
-    // Remember my status + update the circle UI (WhatsApp-style)
-    window.__myStatus = myStatus || null;
-    const plus = document.getElementById('myStatusPlus');
-    const nm   = document.getElementById('myStatusName');
-    const sub  = document.getElementById('myStatusSub');
-    if (myStatus) {
-        if (plus) plus.style.display = 'none';
-        if (nm)   nm.innerText = 'My status';
-        if (sub)  sub.innerText = 'Tap to view';
-    } else {
-        if (plus) plus.style.display = 'flex';
-        if (nm)   nm.innerText = 'Add status';
-        if (sub)  sub.innerText = 'Disappears after 24 hours';
+    // group by user, oldest → newest
+    const byUser = {};
+    list.forEach(s => { const k = String(s.userId); (byUser[k] = byUser[k] || []).push(s); });
+    Object.keys(byUser).forEach(k => byUser[k].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)));
+
+    // ---- My status ring ----
+    const myStatuses = byUser[String(myId)] || [];
+    window.__myStatuses = myStatuses;
+    const myImg  = document.querySelector('.my-status .status-ring img');
+    const plus   = document.getElementById('myStatusPlus');
+    const nm     = document.getElementById('myStatusName');
+    const sub    = document.getElementById('myStatusSub');
+    if (myImg) {
+        if (myStatuses.length) {
+            myImg.src = myStatuses[myStatuses.length - 1].mediaUrl;
+            if (plus) plus.style.display = 'none';
+            if (nm)   nm.innerText = 'My status';
+            if (sub)  sub.innerText = myStatuses.length > 1 ? myStatuses.length + ' updates' : 'Tap to view';
+        } else {
+            myImg.src = 'https://placehold.co/100x100?text=My';
+            if (plus) plus.style.display = 'flex';
+            if (nm)   nm.innerText = 'Add status';
+            if (sub)  sub.innerText = 'Disappears after 24 hours';
+        }
     }
 
+    // ---- Recent updates (one row per user) ----
     container.innerHTML = '';
-
-    // Don't show my own status in "Recent updates"
-    const othersStatuses = list.filter(s => s.userId !== myId);
-
-    if (othersStatuses.length === 0) {
+    const others = Object.keys(byUser).filter(k => k !== String(myId));
+    if (others.length === 0) {
         container.innerHTML = '<div style="padding:15px;color:#667781;font-size:14px;text-align:center;">No recent updates</div>';
         return;
     }
-
-    othersStatuses.forEach(s => {
+    others.forEach(k => {
+        const arr = byUser[k], latest = arr[arr.length - 1];
         const el = document.createElement('div');
         el.className = 'status-item';
         el.style.cursor = 'pointer';
-        
-        el.innerHTML = `
-            <div class="status-ring" style="border: 2px solid #25d366; border-radius: 50%; padding: 2px;">
-                <div class="avatar" style="width: 46px; height: 46px; background:#00a884; margin:0; font-size:18px;">
-                    ${s.userName.charAt(0).toUpperCase()}
-                </div>
-            </div>
-            <div>
-                <div class="name">${s.userName}</div>
-                <div class="time">${new Date(s.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
-            </div>`;
-        
-        el.onclick = () => openStatusViewer(s);
+        el.innerHTML =
+            '<div class="status-ring" style="border:2px solid #25d366;border-radius:50%;padding:2px;">' +
+            '<div class="avatar" style="width:46px;height:46px;background:#00a884;margin:0;font-size:18px;">' +
+            (latest.userName || '?').charAt(0).toUpperCase() + '</div></div>' +
+            '<div><div class="name">' + latest.userName + '</div>' +
+            '<div class="time">' + new Date(latest.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
+            (arr.length > 1 ? ' • ' + arr.length : '') + '</div></div>';
+        el.onclick = () => openStatusViewer(arr, 0);   // 👈 pass the whole array
         container.appendChild(el);
     });
 }
-
 let statusTimer = null;
 let activeStatus = null;
 
-function openStatusViewer(status) {
-    activeStatus = status;
-    
-    // Add Delete button if it's my own status
-    const oldBtn = document.getElementById('statusDeleteBtn');
-    if (oldBtn) oldBtn.remove();
-    
-    if (status.userId === getMyId()) {
-        const delBtn = document.createElement('i');
-        delBtn.id = 'statusDeleteBtn';
-        delBtn.className = 'fas fa-trash';
-        delBtn.style.cssText = 'margin-right: 20px; cursor: pointer; font-size: 20px; color: #fff;';
-        delBtn.onclick = async () => {
-            if (confirm('Delete this status?')) {
-                await fetch('/api/status/' + status._id, { method: 'DELETE' });
-                closeStatusViewer();
-                loadStatuses();
-            }
-        };
-        const header = document.querySelector('.status-viewer-header');
-        header.insertBefore(delBtn, header.querySelector('.close'));
-    }
-    activeStatus = status;
-    // Record the view if it's not my own status
-    if (status.userId !== getMyId()) {
-        fetch('/api/status/' + status._id + '/view', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: getMyId(), userName: getMyName() })
-        }).catch(()=>{});
-    }
-    document.getElementById('svName').innerText = status.userName;
-    document.getElementById('svAvatar').innerText = status.userName.charAt(0).toUpperCase();
+let statusQueue = [], statusIdx = 0;
+
+function openStatusViewer(list, idx) {
+    if (!Array.isArray(list)) list = [list];
+    statusQueue = list;
+    statusIdx = idx || 0;
+    renderStatus();
+}
+
+function renderStatus() {
+    const s = statusQueue[statusIdx];
+    if (!s) { closeStatusViewer(); return; }
+    activeStatus = s;
+
+    // progress bars — one per status
+    const prog = document.getElementById('statusProgress');
+    prog.innerHTML = statusQueue.map((_, i) =>
+        '<div class="bar"><div class="fill" style="width:' + (i < statusIdx ? '100%' : '0%') + '"></div></div>'
+    ).join('');
+
+    document.getElementById('svName').innerText = s.userName;
+    document.getElementById('svAvatar').innerText = (s.userName || '?').charAt(0).toUpperCase();
+
     const content = document.getElementById('svContent');
     content.innerHTML = '';
-    if (status.mediaType === 'video') {
+    const url = s.mediaUrl || s.url;
+    if (s.mediaType === 'video') {
         const v = document.createElement('video');
-        v.src = status.mediaUrl; v.autoplay = true; v.playsInline = true; v.muted = false;
+        v.src = url; v.autoplay = true; v.playsInline = true; v.muted = false;
         content.appendChild(v);
     } else {
         const img = document.createElement('img');
-        img.src = status.mediaUrl;
-        content.appendChild(img);
+        img.src = url; content.appendChild(img);
     }
-    document.getElementById('svTime').innerText = new Date(status.createdAt).toLocaleString();
-    // Show Eye icon only for my own status
-    const eyeBtn = document.getElementById('statusViewEyeBtn');
-    if (status.userId === getMyId()) {
-        eyeBtn.style.display = 'block';
-    } else {
-        eyeBtn.style.display = 'none';
+    document.getElementById('svTime').innerText = new Date(s.createdAt).toLocaleString();
+
+    // delete button (own status only)
+    const oldBtn = document.getElementById('statusDeleteBtn');
+    if (oldBtn) oldBtn.remove();
+    if (s.userId === getMyId()) {
+        const del = document.createElement('i');
+        del.id = 'statusDeleteBtn'; del.className = 'fas fa-trash';
+        del.style.cssText = 'margin-right:20px;cursor:pointer;font-size:20px;color:#fff;';
+        del.onclick = async () => {
+            if (!confirm('Delete this status?')) return;
+            await fetch('/api/status/' + s._id, { method: 'DELETE' });
+            statusQueue.splice(statusIdx, 1);
+            if (statusQueue.length === 0) { closeStatusViewer(); }
+            else { if (statusIdx >= statusQueue.length) statusIdx = statusQueue.length - 1; renderStatus(); }
+            loadStatuses();
+        };
+        const header = document.querySelector('.status-viewer-header');
+        header.insertBefore(del, header.querySelector('.close'));
     }
+
+    // eye icon (own status)
+    document.getElementById('statusViewEyeBtn').style.display = (s.userId === getMyId()) ? 'block' : 'none';
+
+    // record view (others)
+    if (s.userId !== getMyId()) {
+        fetch('/api/status/' + s._id + '/view', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: getMyId(), userName: getMyName() })
+        }).catch(() => {});
+    }
+
     document.getElementById('statusViewer').classList.add('active');
-    document.getElementById('statusProgress').innerHTML = '<div class="bar"><div class="fill" id="svFill"></div></div>';
-    // 5-second auto-advance
-    const fill = document.getElementById('svFill');
-    fill.style.transition = 'none';
-    fill.style.width = '0%';
-    requestAnimationFrame(() => {
-        fill.style.transition = 'width 5s linear';
-        fill.style.width = '100%';
-    });
-    statusTimer = setTimeout(closeStatusViewer, 5000);
+
+    // animate current bar + auto-advance
+    const fill = prog.children[statusIdx].querySelector('.fill');
+    fill.style.transition = 'none'; fill.style.width = '0%';
+    requestAnimationFrame(() => { fill.style.transition = 'width 5s linear'; fill.style.width = '100%'; });
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
+        statusIdx++;
+        if (statusIdx >= statusQueue.length) closeStatusViewer();
+        else renderStatus();
+    }, 5000);
 }
 
+// tap left = previous, tap right = next (WhatsApp gesture)
+if (!window.__svClickBound) {
+    window.__svClickBound = true;
+    document.getElementById('svContent').addEventListener('click', (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        if (e.clientX - r.left < r.width * 0.3) {
+            if (statusIdx > 0) { statusIdx--; renderStatus(); }
+        } else {
+            statusIdx++;
+            if (statusIdx >= statusQueue.length) closeStatusViewer();
+            else renderStatus();
+        }
+    });
+}
 /* ================= VIEW-ONCE VIEWER ================= */
 function openViewOnce(msgId, url, type) {
     const existing = document.getElementById('voViewer');
