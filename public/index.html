@@ -35,7 +35,7 @@
         .chip.active { background: #d9fdd3; color: #008069; font-weight: 500; }
         .chip.plus { width: 36px; height: 36px; display: flex; justify-content: center; align-items: center; padding: 0; border-radius: 50%; font-size: 20px; background: #f0f2f5; }
 
-        .screen { display: none; height: calc(100% - 70px); overflow-y: auto; overflow-x: hidden; padding-bottom: 10px; }
+        .screen { display: none; height: calc(100% - 130px); overflow-y: auto; padding-bottom: 80px; }
         .screen.active { display: block; }
 
         .chat-item { display: flex; align-items: center; padding: 12px 15px; cursor: pointer; }
@@ -194,21 +194,9 @@
 }
 .send-btn:hover { background: #008069; }
 
-        .chat-menu {
-    position: fixed !important;
-    top: 65px !important;
-    right: 10px !important; /* Cleaned up the messy calc() for mobile */
-    background: #fff;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.25);
-    border-radius: 8px;
-    width: 230px;
-    z-index: 3500;
-    display: none;
-    padding: 8px 0;
-    max-height: 70vh; /* 👈 CRITICAL: Limits menu to 70% of screen height */
-    overflow-y: auto; /* 👈 CRITICAL: Makes it scrollable if it gets too long */
-}
-.chat-menu.active { display: block; }
+        .chat-menu{position:absolute;top:60px;right:10px;background:#fff;box-shadow:0 4px 20px rgba(0,0,0,0.25);border-radius:8px;width:230px;z-index:3500;display:none;padding:8px 0;}
+.chat-menu.active{display:block;}
+.chat-menu{position:fixed !important;top:70px !important;right:calc(50vw - 200px) !important;}
 .chat-menu .menu-item{padding:12px 20px;font-size:15px;color:#111b21;cursor:pointer;}
 .chat-menu .menu-item:hover{background:#f5f6f6;}
 .new-group-screen,.contact-info-screen{position:absolute;top:0;left:0;width:100%;height:100%;background:#fff;z-index:3100;display:none;overflow-y:auto;padding-bottom:40px;}
@@ -1411,17 +1399,15 @@
 
 /* ============ SETTINGS SCREEN ============ */
 .settings-screen {
-    position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #fff; z-index: 4000; overflow: hidden;
-    display: block; /* Always rendered */
-    transform: translateX(100%); /* Parked off-screen to the right */
-    transition: transform .2s ease-out;
-    will-change: transform; /* Forces GPU acceleration for instant paint */
-    pointer-events: none;
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: #fff;
+    z-index: 4000;
+    display: none;
+    overflow: hidden;
 }
-.settings-screen.active {
-    transform: translateX(0); /* Slides in */
-    pointer-events: auto;
-}
+.settings-screen.active { display: block; }
 
 .settings-page {
     position: absolute;
@@ -1937,8 +1923,9 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
         <div class="menu-item" onclick="closeDrawer();openUPI()">Payments</div>
         <div class="menu-item" onclick="closeDrawer();workInProgress('Read all')">Read all</div>
 <div class="menu-item" onclick="closeDrawer();openDecoyScreen()" style="color:#e67e22;"><i class="fas fa-user-secret"></i> Fake Screen (Decoy)</div>
-        <div class="menu-item" onclick="openSettingsFromMenu()">Settings <span class="settings-dot"></span></div>
+        <div class="menu-item" onclick="closeDrawer();openSettings('home')">Settings <span class="settings-dot"></span></div>
     </div>
+
     <div class="screen active" id="chatsScreen">
                 <div class="header" id="chatsHeader">
             <div class="logo"><span id="logoText">WhatsApp</span></div>
@@ -1983,10 +1970,10 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
         <div class="status-header">Updates <i class="fas fa-search"></i> <i class="fas fa-ellipsis-v"></i></div>
         <div class="status-section-title">Status</div>
         <input type="file" id="statusFileInput" accept="image/*,video/*" style="display:none" onchange="uploadStatus(event)">
-<div class="my-status" onclick="onMyStatusTap()">
-    <div class="status-ring"><img id="myStatusImg" src="https://placehold.co/100x100?text=My"><i class="fas fa-plus" id="myStatusPlus"></i></div>
-    <div><div class="name" id="myStatusName" style="font-size: 16px; font-weight: 500; color: #111b21;">Add status</div><div class="time" id="myStatusSub" style="font-size: 13px; color: #667781;">Disappears after 24 hours</div></div>
-</div>
+<div class="my-status" onclick="document.getElementById('statusFileInput').click()">
+            <div class="status-ring"><img src="https://placehold.co/100x100?text=My"><i class="fas fa-plus"></i></div>
+            <div><div class="name" style="font-size: 16px; font-weight: 500; color: #111b21;">Add status</div><div class="time" style="font-size: 13px; color: #667781;">Disappears after 24 hours</div></div>
+        </div>
         <div style="display:flex; justify-content:space-between; align-items:center; padding-right:15px;">
     <div class="status-section-title" style="margin-top: 15px;">Recent updates</div>
     <i class="fas fa-sync-alt" style="color:#00a884; cursor:pointer; font-size:16px;" onclick="loadStatuses()" title="Refresh"></i>
@@ -2051,7 +2038,7 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
             </div>
         </div>
 <div id="chatSearchBar" style="display:none; padding:10px; background:#fff; border-bottom:1px solid #e0e0e0; align-items:center; gap:10px;">
-    <input type="text" id="msgSearchInput" placeholder="Search messages..." oninput="searchInChat(this.value)" style="flex-grow:1; padding:8px; border:1px solid #ccc; border-radius:20px; outline:none;">
+    <input type="text" id="chatSearchInput" placeholder="Search messages..." oninput="searchInChat(this.value)" style="flex-grow:1; padding:8px; border:1px solid #ccc; border-radius:20px; outline:none;">
     <i class="fas fa-times" onclick="closeChatSearch()" style="color:#54656f; cursor:pointer; padding:5px;"></i>
 </div>
              <div class="messages-area" id="messagesArea"></div>
@@ -2067,35 +2054,36 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
             <div class="rq-close" onclick="cancelReply()"><i class="fas fa-times"></i></div>
         </div>
                                <div class="chat-input" style="position:relative;">
-    <div class="recording-bar" id="recordingBar">
-        <div class="recording-dot"></div>
-        <div class="recording-time" id="recordingTime">0:00</div>
-        <div class="recording-cancel" onclick="cancelVoiceRecording()">Cancel</div>
+            <div class="recording-bar" id="recordingBar">
+                <div class="recording-dot"></div>
+                <div class="recording-time" id="recordingTime">0:00</div>
+                <div class="recording-cancel" onclick="cancelVoiceRecording()">Cancel</div>
+            </div>
+<i class="fas fa-font" onclick="openTextStylePicker()" style="cursor:pointer; color:#54656f; font-size:18px;" title="Text Style"></i>
+                        <div class="input-wrapper">
+                <!-- Moved "A" icon INSIDE the box -->
+                <i class="fas fa-font" onclick="openTextStylePicker()" style="cursor:pointer; color:#54656f; font-size:18px; margin-right:5px;" title="Text Style"></i>
+                
+                <i class="far fa-smile" onclick="toggleEmojiPicker(event)" style="cursor:pointer;"></i>
+                <input type="text" id="chatInput" placeholder="Message">
+                
+                <!-- Moved "Clock" icon INSIDE the box -->
+                <i class="fas fa-clock" onclick="scheduleMessage()" style="cursor:pointer; color:#54656f; font-size:18px;" title="Schedule Message"></i>
+                
+                <i class="fas fa-camera" onclick="openCamera()" title="Camera"></i>
+                <i class="fas fa-paperclip" onclick="openAttachSheet()" title="Attach" style="cursor:pointer;"></i>
+                <input type="file" id="chatFileInput" accept="image/*,video/*" capture="environment" style="display:none" onchange="sendMediaFile(event)">
+            </div>
+            
+            <!-- Only Send and Mic remain outside -->
+            <button class="send-btn" id="sendBtn" onclick="sendSimMessage()" style="display:none;">
+                <i class="fas fa-paper-plane"></i>
+            </button>
+            <button class="send-btn mic-btn" id="micBtn" onclick="toggleVoiceRecording()">
+                <i class="fas fa-microphone" id="micIcon"></i>
+            </button>
+                        </div>
     </div>
-    
-    <div class="input-wrapper">
-        <!-- "A" icon INSIDE the box -->
-        <i class="fas fa-font" onclick="openTextStylePicker()" style="cursor:pointer; color:#54656f; font-size:18px; margin-right:5px;" title="Text Style"></i>
-        
-        <i class="far fa-smile" onclick="toggleEmojiPicker(event)" style="cursor:pointer;"></i>
-        <input type="text" id="chatInput" placeholder="Message">
-        
-        <!-- "Clock" icon INSIDE the box -->
-        <i class="fas fa-clock" onclick="scheduleMessage()" style="cursor:pointer; color:#54656f; font-size:18px; margin-left:4px;" title="Schedule Message"></i>
-        
-        <i class="fas fa-camera" onclick="openCamera()" title="Camera"></i>
-        <i class="fas fa-paperclip" onclick="openAttachSheet()" title="Attach" style="cursor:pointer;"></i>
-        <input type="file" id="chatFileInput" accept="image/*,video/*" capture="environment" style="display:none" onchange="sendMediaFile(event)">
-    </div>
-    
-    <!-- Only Send and Mic remain outside -->
-    <button class="send-btn" id="sendBtn" onclick="sendSimMessage()" style="display:none;">
-        <i class="fas fa-paper-plane"></i>
-    </button>
-    <button class="send-btn mic-btn" id="micBtn" onclick="toggleVoiceRecording()">
-        <i class="fas fa-microphone" id="micIcon"></i>
-    </button>
-</div>
 <!-- Edit Profile Screen -->
 <div class="new-group-screen" id="editProfileScreen">
     <div class="ng-topbar">
@@ -3865,7 +3853,7 @@ function toggleChatSearch() {
     
     if (bar.style.display === 'none') {
         bar.style.display = 'flex';
-        document.getElementById('msgSearchInput').focus();
+        document.getElementById('chatSearchInput').focus();
         // Optional: Hide header to match WhatsApp
         // originalHeaderHTML = hdr.innerHTML;
         // hdr.innerHTML = '<input type="text" placeholder="Search..." style="width:100%;padding:8px;border-radius:20px;border:none;outline:none;">';
@@ -3876,7 +3864,7 @@ function toggleChatSearch() {
 
 function closeChatSearch() {
     document.getElementById('chatSearchBar').style.display = 'none';
-    document.getElementById('msgSearchInput').value = '';
+    document.getElementById('chatSearchInput').value = '';
     searchInChat('');
 }
 
@@ -4314,34 +4302,29 @@ function setTextStyle(styleClass) {
 }
 
     // --- SEND MESSAGE (via socket) ---
-function sendSimMessage() {
-    const input = document.getElementById('chatInput');
-    let text = input.value.trim();
-    if (activeTextStyle && text) {
-        text = `<span class="${activeTextStyle}">${text}</span>`;
-        activeTextStyle = '';
-        input.style.fontWeight = 'normal';
-        input.placeholder = 'Message';
-    }
-    if (!text || !activeRoomId) return;
-    playSendSound();
-    socket.emit('sendMessage', {
-        roomId: activeRoomId,
-        sender: getMyId(),
-        senderName: getMyName(),
-        text,
-        replyTo: replyingTo,
-        scheduledAt: window.scheduledTime || null,
-        expiresAt: activeDisappearingSecs > 0 ? new Date(Date.now() + activeDisappearingSecs * 1000) : null
-    });
-    window.scheduledTime = null;
-    // 👇 NEW: clear the box + switch Send button back to Mic
-    input.value = '';
-    document.getElementById('sendBtn').style.display = 'none';
-    document.getElementById('micBtn').style.display  = 'flex';
-    // 👇 NEW: clear any active reply preview
-    if (replyingTo) { replyingTo = null; document.getElementById('replyBar').classList.remove('active'); }
+              function sendSimMessage() {
+        const input = document.getElementById('chatInput');
+        let text = input.value.trim();
+if (activeTextStyle && text) {
+    // Wrap the text in an HTML span with the chosen style
+    text = `<span class="${activeTextStyle}">${text}</span>`;
+    activeTextStyle = ''; // Reset for the next message
+    input.style.fontWeight = 'normal';
+    input.placeholder = 'Message';
 }
+        if (!text || !activeRoomId) return;
+        playSendSound();
+                socket.emit('sendMessage', {
+            roomId: activeRoomId,
+            sender: getMyId(),
+            senderName: getMyName(),
+            text,
+            replyTo: replyingTo,
+            scheduledAt: window.scheduledTime || null, // 👈 Added this
+            expiresAt: activeDisappearingSecs > 0 ? new Date(Date.now() + activeDisappearingSecs * 1000) : null 
+        });
+        window.scheduledTime = null; // Reset
+} // 👈 ADD THIS CLOSING BRACE
 // --- SEND IMAGE / VIDEO ---
 // Holds the currently-pending upload
 let pendingMedia = null;
@@ -5438,212 +5421,151 @@ async function uploadStatus(event) {
     const mediaType = file.type.startsWith('video') ? 'video' : 'image';
     const formData = new FormData();
     formData.append('media', file);
-    formData.append('userId', getMyId());
+        formData.append('userId', getMyId());
     formData.append('userName', getMyName());
     formData.append('mediaType', mediaType);
-    formData.append('phone', currentUser.identifier || '');
-
-    const myStatusImg = document.getElementById('myStatusImg');
-    if (myStatusImg) myStatusImg.src = 'https://placehold.co/100x100?text=...';
+    formData.append('phone', currentUser.identifier || ''); 
 
     try {
         const res = await fetch('/api/status', { method: 'POST', body: formData });
-        if (!res.ok) {
-            const errorText = await res.text();
-            throw new Error('Server returned ' + res.status + ': ' + errorText);
-        }
         const data = await res.json();
-        console.log('✅ Status response:', data);
-        // Backend may name the field url / mediaUrl / fileUrl / path — accept any
-        const newUrl = data.url || data.mediaUrl || data.fileUrl || data.path;
-        if (newUrl && myStatusImg) myStatusImg.src = newUrl;
-        // Always refresh from server so the circle + list are correct
-        await loadStatuses();
+        console.log('✅ Status uploaded:', data);
+        loadStatuses();
     } catch (err) {
         console.error('❌ Upload failed:', err);
-        alert('Status upload failed: ' + err.message);
-        loadStatuses();
+        alert('Status upload failed');
     }
 }
-function onMyStatusTap() {
-    if (window.__myStatus) {
-        // Already have a status → open full-screen viewer (like WhatsApp)
-        openStatusViewer(window.__myStatus);
-    } else {
-        // No status yet → open file picker
-        document.getElementById('statusFileInput').click();
-    }
-}
+
 async function loadStatuses() {
     let list = [];
     try {
         const res = await fetch('/api/status');
         list = await res.json();
-        list.forEach(s => { if (!s.mediaUrl) s.mediaUrl = s.url; });   // 👈 fix broken image
+        // Fetch Real WhatsApp Statuses
         try {
             const waRes = await fetch('/api/whatsapp-status');
-            const wa = await waRes.json();
-            wa.forEach(ws => list.push({
-                _id: ws._id, userId: ws.senderJid, userName: ws.senderName,
-                mediaUrl: ws.mediaUrl, mediaType: ws.mediaType, createdAt: ws.createdAt, phone: ws.phone
-            }));
-        } catch (e) { console.warn('WA status fetch failed'); }
+            const waStatuses = await waRes.json();
+            waStatuses.forEach(ws => {
+                list.push({
+                    _id: ws._id,
+                    userId: ws.senderJid, // Treat JID as ID
+                    userName: ws.senderName,
+                    mediaUrl: ws.mediaUrl,
+                    mediaType: ws.mediaType,
+                    createdAt: ws.createdAt
+                });
+            });
+        } catch(e) { console.warn('WA status fetch failed'); }
         localStorage.setItem('wa_cached_statuses', JSON.stringify(list));
-    } catch (e) {
+    } catch(e) {
         const cached = localStorage.getItem('wa_cached_statuses');
         if (cached) list = JSON.parse(cached);
     }
 
     const container = document.getElementById('recentUpdatesList');
     if (!container) return;
-    const myId = getMyId();
-
-    // group by user, oldest → newest
-    const byUser = {};
-    list.forEach(s => { const k = String(s.userId); (byUser[k] = byUser[k] || []).push(s); });
-    Object.keys(byUser).forEach(k => byUser[k].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)));
-
-    // ---- My status ring ----
-    const myStatuses = byUser[String(myId)] || [];
-    window.__myStatuses = myStatuses;
-    const myImg  = document.querySelector('.my-status .status-ring img');
-    const plus   = document.getElementById('myStatusPlus');
-    const nm     = document.getElementById('myStatusName');
-    const sub    = document.getElementById('myStatusSub');
-    if (myImg) {
-        if (myStatuses.length) {
-            myImg.src = myStatuses[myStatuses.length - 1].mediaUrl;
-            if (plus) plus.style.display = 'none';
-            if (nm)   nm.innerText = 'My status';
-            if (sub)  sub.innerText = myStatuses.length > 1 ? myStatuses.length + ' updates' : 'Tap to view';
-        } else {
-            myImg.src = 'https://placehold.co/100x100?text=My';
-            if (plus) plus.style.display = 'flex';
-            if (nm)   nm.innerText = 'Add status';
-            if (sub)  sub.innerText = 'Disappears after 24 hours';
-        }
-    }
-
-    // ---- Recent updates (one row per user) ----
     container.innerHTML = '';
-    const others = Object.keys(byUser).filter(k => k !== String(myId));
-    if (others.length === 0) {
+
+    const myId = getMyId();
+    // Don't show my own status in "Recent updates" (it's at the top in "My status")
+    const othersStatuses = list.filter(s => s.userId !== myId);
+
+    if (othersStatuses.length === 0) {
         container.innerHTML = '<div style="padding:15px;color:#667781;font-size:14px;text-align:center;">No recent updates</div>';
         return;
     }
-    others.forEach(k => {
-        const arr = byUser[k], latest = arr[arr.length - 1];
+
+    othersStatuses.forEach(s => {
         const el = document.createElement('div');
         el.className = 'status-item';
         el.style.cursor = 'pointer';
-        el.innerHTML =
-            '<div class="status-ring" style="border:2px solid #25d366;border-radius:50%;padding:2px;">' +
-            '<div class="avatar" style="width:46px;height:46px;background:#00a884;margin:0;font-size:18px;">' +
-            (latest.userName || '?').charAt(0).toUpperCase() + '</div></div>' +
-            '<div><div class="name">' + latest.userName + '</div>' +
-            '<div class="time">' + new Date(latest.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
-            (arr.length > 1 ? ' • ' + arr.length : '') + '</div></div>';
-        el.onclick = () => openStatusViewer(arr, 0);   // 👈 pass the whole array
+        
+        // Show a green ring if they have a status
+        el.innerHTML = `
+            <div class="status-ring" style="border: 2px solid #25d366; border-radius: 50%; padding: 2px;">
+                <div class="avatar" style="width: 46px; height: 46px; background:#00a884; margin:0; font-size:18px;">
+                    ${s.userName.charAt(0).toUpperCase()}
+                </div>
+            </div>
+            <div>
+                <div class="name">${s.userName}</div>
+                <div class="time">${new Date(s.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
+            </div>`;
+        
+        el.onclick = () => openStatusViewer(s);
         container.appendChild(el);
     });
 }
+
 let statusTimer = null;
 let activeStatus = null;
 
-let statusQueue = [], statusIdx = 0;
-
-function openStatusViewer(list, idx) {
-    if (!Array.isArray(list)) list = [list];
-    statusQueue = list;
-    statusIdx = idx || 0;
-    renderStatus();
-}
-
-function renderStatus() {
-    const s = statusQueue[statusIdx];
-    if (!s) { closeStatusViewer(); return; }
-    activeStatus = s;
-
-    // progress bars — one per status
-    const prog = document.getElementById('statusProgress');
-    prog.innerHTML = statusQueue.map((_, i) =>
-        '<div class="bar"><div class="fill" style="width:' + (i < statusIdx ? '100%' : '0%') + '"></div></div>'
-    ).join('');
-
-    document.getElementById('svName').innerText = s.userName;
-    document.getElementById('svAvatar').innerText = (s.userName || '?').charAt(0).toUpperCase();
-
+function openStatusViewer(status) {
+    activeStatus = status;
+    
+    // Add Delete button if it's my own status
+    const oldBtn = document.getElementById('statusDeleteBtn');
+    if (oldBtn) oldBtn.remove();
+    
+    if (status.userId === getMyId()) {
+        const delBtn = document.createElement('i');
+        delBtn.id = 'statusDeleteBtn';
+        delBtn.className = 'fas fa-trash';
+        delBtn.style.cssText = 'margin-right: 20px; cursor: pointer; font-size: 20px; color: #fff;';
+        delBtn.onclick = async () => {
+            if (confirm('Delete this status?')) {
+                await fetch('/api/status/' + status._id, { method: 'DELETE' });
+                closeStatusViewer();
+                loadStatuses();
+            }
+        };
+        const header = document.querySelector('.status-viewer-header');
+        header.insertBefore(delBtn, header.querySelector('.close'));
+    }
+    activeStatus = status;
+    // Record the view if it's not my own status
+    if (status.userId !== getMyId()) {
+        fetch('/api/status/' + status._id + '/view', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: getMyId(), userName: getMyName() })
+        }).catch(()=>{});
+    }
+    document.getElementById('svName').innerText = status.userName;
+    document.getElementById('svAvatar').innerText = status.userName.charAt(0).toUpperCase();
     const content = document.getElementById('svContent');
     content.innerHTML = '';
-    const url = s.mediaUrl || s.url;
-    if (s.mediaType === 'video') {
+    if (status.mediaType === 'video') {
         const v = document.createElement('video');
-        v.src = url; v.autoplay = true; v.playsInline = true; v.muted = false;
+        v.src = status.mediaUrl; v.autoplay = true; v.playsInline = true; v.muted = false;
         content.appendChild(v);
     } else {
         const img = document.createElement('img');
-        img.src = url; content.appendChild(img);
+        img.src = status.mediaUrl;
+        content.appendChild(img);
     }
-    document.getElementById('svTime').innerText = new Date(s.createdAt).toLocaleString();
-
-    // delete button (own status only)
-    const oldBtn = document.getElementById('statusDeleteBtn');
-    if (oldBtn) oldBtn.remove();
-    if (s.userId === getMyId()) {
-        const del = document.createElement('i');
-        del.id = 'statusDeleteBtn'; del.className = 'fas fa-trash';
-        del.style.cssText = 'margin-right:20px;cursor:pointer;font-size:20px;color:#fff;';
-        del.onclick = async () => {
-            if (!confirm('Delete this status?')) return;
-            await fetch('/api/status/' + s._id, { method: 'DELETE' });
-            statusQueue.splice(statusIdx, 1);
-            if (statusQueue.length === 0) { closeStatusViewer(); }
-            else { if (statusIdx >= statusQueue.length) statusIdx = statusQueue.length - 1; renderStatus(); }
-            loadStatuses();
-        };
-        const header = document.querySelector('.status-viewer-header');
-        header.insertBefore(del, header.querySelector('.close'));
+    document.getElementById('svTime').innerText = new Date(status.createdAt).toLocaleString();
+    // Show Eye icon only for my own status
+    const eyeBtn = document.getElementById('statusViewEyeBtn');
+    if (status.userId === getMyId()) {
+        eyeBtn.style.display = 'block';
+    } else {
+        eyeBtn.style.display = 'none';
     }
-
-    // eye icon (own status)
-    document.getElementById('statusViewEyeBtn').style.display = (s.userId === getMyId()) ? 'block' : 'none';
-
-    // record view (others)
-    if (s.userId !== getMyId()) {
-        fetch('/api/status/' + s._id + '/view', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: getMyId(), userName: getMyName() })
-        }).catch(() => {});
-    }
-
     document.getElementById('statusViewer').classList.add('active');
-
-    // animate current bar + auto-advance
-    const fill = prog.children[statusIdx].querySelector('.fill');
-    fill.style.transition = 'none'; fill.style.width = '0%';
-    requestAnimationFrame(() => { fill.style.transition = 'width 5s linear'; fill.style.width = '100%'; });
-    clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => {
-        statusIdx++;
-        if (statusIdx >= statusQueue.length) closeStatusViewer();
-        else renderStatus();
-    }, 5000);
-}
-
-// tap left = previous, tap right = next (WhatsApp gesture)
-if (!window.__svClickBound) {
-    window.__svClickBound = true;
-    document.getElementById('svContent').addEventListener('click', (e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        if (e.clientX - r.left < r.width * 0.3) {
-            if (statusIdx > 0) { statusIdx--; renderStatus(); }
-        } else {
-            statusIdx++;
-            if (statusIdx >= statusQueue.length) closeStatusViewer();
-            else renderStatus();
-        }
+    document.getElementById('statusProgress').innerHTML = '<div class="bar"><div class="fill" id="svFill"></div></div>';
+    // 5-second auto-advance
+    const fill = document.getElementById('svFill');
+    fill.style.transition = 'none';
+    fill.style.width = '0%';
+    requestAnimationFrame(() => {
+        fill.style.transition = 'width 5s linear';
+        fill.style.width = '100%';
     });
+    statusTimer = setTimeout(closeStatusViewer, 5000);
 }
+
 /* ================= VIEW-ONCE VIEWER ================= */
 function openViewOnce(msgId, url, type) {
     const existing = document.getElementById('voViewer');
@@ -6404,80 +6326,90 @@ async function saveProfile() {
     }
 }
 // --- SETTINGS NAVIGATION ---
-function openSettingsFromMenu() {
-    document.getElementById('threeDotMenu').style.display = 'none';
-    openSettings('home');
-}
-
 function openSettings(page) {
-    const screen = document.getElementById('settingsScreen');
+    playClickSound();
+    document.getElementById('settingsScreen').classList.add('active');
     document.querySelectorAll('.settings-page').forEach(p => p.classList.remove('active'));
-    const target = document.getElementById('set_' + (page || 'home'));
-    if (target) target.classList.add('active');
-
-    screen.classList.add('active');
-    void screen.offsetHeight; // 👈 FORCES the browser to apply the slide instantly
-
     if (page === 'privacy') applyPrivacyLabels();
+    const target = document.getElementById('set_' + page);
+    if (target) target.classList.add('active');
     if (page === 'appIcon') renderIconGrid();
     if (page === 'appTheme') renderThemeGrid();
-    if (page === 'fontSize') {
-        const v = localStorage.getItem('wa_font') || '17';
-        document.getElementById('fontSlider').value = v;
-        updateFontPreview(v);
-    }
+    if (page === 'fontSize') { const v = localStorage.getItem('wa_font') || '17'; document.getElementById('fontSlider').value = v; updateFontPreview(v); }
+
+    // Populate profile header on the home page
     if (page === 'home') {
         document.getElementById('settingsName').innerText = getMyName();
         const img = document.getElementById('settingsAvatarImg');
         const letter = document.getElementById('settingsAvatarLetter');
         if (currentUser && currentUser.avatarUrl) {
-            img.src = currentUser.avatarUrl; img.style.display = 'block'; letter.style.display = 'none';
+            img.src = currentUser.avatarUrl;
+            img.style.display = 'block';
+            letter.style.display = 'none';
         } else {
-            img.style.display = 'none'; letter.style.display = 'block'; letter.innerText = getMyName().charAt(0).toUpperCase();
+            img.style.display = 'none';
+            letter.style.display = 'block';
+            letter.innerText = getMyName().charAt(0).toUpperCase();
         }
     }
 }
 
-// ============ DECOY SCREEN LOGIC (GLOBAL - MOVED OUT OF CLOSESETTINGS) ============
+function closeSettings() {
+// ============ DECOY SCREEN LOGIC ============
 function loadDecoyScreen() {
     const defaultFakeChats = [
         { name: "Grocery List", msg: "Milk, Bread, Eggs, Apples" },
         { name: "Work Notes", msg: "Meeting at 3 PM with the marketing team." },
         { name: "Ideas", msg: "Design a new logo for the project." }
     ];
+    
     const appName = localStorage.getItem('wa_decoy_name') || 'My Notes';
-    const fakeChats = JSON.parse(localStorage.getItem('wa_decoy_chats') || '[]');
-    const listData = fakeChats.length ? fakeChats : defaultFakeChats;
+    const fakeChats = JSON.parse(localStorage.getItem('wa_decoy_chats')) || defaultFakeChats;
+
     document.getElementById('decoyAppName').innerText = appName;
     const list = document.getElementById('decoyList');
     list.innerHTML = '';
-    listData.forEach((c) => {
+    
+    fakeChats.forEach((c, i) => {
         const el = document.createElement('div');
-        el.style.cssText = 'padding:15px 20px; border-bottom:1px solid #f0f2f0; cursor:pointer;';
-        el.innerHTML = '<div style="font-size:16px;font-weight:600;color:#333;margin-bottom:4px;">' + c.name +
-                       '</div><div style="font-size:14px;color:#888;">' + c.msg + '</div>';
+        el.style.cssText = 'padding:15px 20px; border-bottom:1px solid #f0f0f0; cursor:pointer;';
+        el.innerHTML = `
+            <div style="font-size:16px; font-weight:600; color:#333; margin-bottom:4px;">${c.name}</div>
+            <div style="font-size:14px; color:#888;">${c.msg}</div>
+        `;
         list.appendChild(el);
     });
 }
+
 function openDecoyScreen() {
     loadDecoyScreen();
-    document.getElementById('decoyScreen').style.display = 'flex';
+    const decoy = document.getElementById('decoyScreen');
+    decoy.style.display = 'flex';
 }
+
 function closeDecoyScreen() {
     document.getElementById('decoyScreen').style.display = 'none';
 }
+
 function promptDecoyUnlock() {
     const pin = prompt("Enter PIN to unlock:");
     if (pin === null) return;
+    
+    // Use the existing App Lock PIN
     sha256(pin).then(hash => {
         const storedPin = localStorage.getItem('wa_app_pin');
-        if (storedPin && storedPin === hash) closeDecoyScreen();
-        else alert("Incorrect PIN");
+        if (storedPin && storedPin === hash) {
+            closeDecoyScreen();
+        } else {
+            alert("Incorrect PIN");
+        }
     });
 }
+
 function editDecoyScreen() {
     const newName = prompt("Enter Fake App Name (e.g. My Notes, Calculator):", localStorage.getItem('wa_decoy_name') || 'My Notes');
     if (newName !== null) localStorage.setItem('wa_decoy_name', newName);
+
     const newChats = prompt("Enter Fake Chats (Format: Name|Message, separated by comma)\nExample: Work|Meeting at 3pm, Grocery|Milk and eggs");
     if (newChats !== null) {
         const parsed = newChats.split(',').map(part => {
@@ -6489,8 +6421,6 @@ function editDecoyScreen() {
     }
     alert("Fake Screen updated!");
 }
-
-function closeSettings() {
     playClickSound();
     document.getElementById('settingsScreen').classList.remove('active');
 }
@@ -6500,7 +6430,6 @@ try {
   const sm = localStorage.getItem('wa_starred_msgs');
   if (sm) prefs.starredMsgs = JSON.parse(sm) || [];
 } catch(e) {}
-
 /* ================= PIN ENTRY (shared) ================= */
 let pinBuffer = '';
 let pinPurpose = null;   // 'chat-lock' | 'chat-setup' | 'app-lock' | 'app-setup'
