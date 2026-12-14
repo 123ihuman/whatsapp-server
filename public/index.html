@@ -4313,29 +4313,34 @@ function setTextStyle(styleClass) {
 }
 
     // --- SEND MESSAGE (via socket) ---
-              function sendSimMessage() {
-        const input = document.getElementById('chatInput');
-        let text = input.value.trim();
-if (activeTextStyle && text) {
-    // Wrap the text in an HTML span with the chosen style
-    text = `<span class="${activeTextStyle}">${text}</span>`;
-    activeTextStyle = ''; // Reset for the next message
-    input.style.fontWeight = 'normal';
-    input.placeholder = 'Message';
+function sendSimMessage() {
+    const input = document.getElementById('chatInput');
+    let text = input.value.trim();
+    if (activeTextStyle && text) {
+        text = `<span class="${activeTextStyle}">${text}</span>`;
+        activeTextStyle = '';
+        input.style.fontWeight = 'normal';
+        input.placeholder = 'Message';
+    }
+    if (!text || !activeRoomId) return;
+    playSendSound();
+    socket.emit('sendMessage', {
+        roomId: activeRoomId,
+        sender: getMyId(),
+        senderName: getMyName(),
+        text,
+        replyTo: replyingTo,
+        scheduledAt: window.scheduledTime || null,
+        expiresAt: activeDisappearingSecs > 0 ? new Date(Date.now() + activeDisappearingSecs * 1000) : null
+    });
+    window.scheduledTime = null;
+    // 👇 NEW: clear the box + switch Send button back to Mic
+    input.value = '';
+    document.getElementById('sendBtn').style.display = 'none';
+    document.getElementById('micBtn').style.display  = 'flex';
+    // 👇 NEW: clear any active reply preview
+    if (replyingTo) { replyingTo = null; document.getElementById('replyBar').classList.remove('active'); }
 }
-        if (!text || !activeRoomId) return;
-        playSendSound();
-                socket.emit('sendMessage', {
-            roomId: activeRoomId,
-            sender: getMyId(),
-            senderName: getMyName(),
-            text,
-            replyTo: replyingTo,
-            scheduledAt: window.scheduledTime || null, // 👈 Added this
-            expiresAt: activeDisappearingSecs > 0 ? new Date(Date.now() + activeDisappearingSecs * 1000) : null 
-        });
-        window.scheduledTime = null; // Reset
-} // 👈 ADD THIS CLOSING BRACE
 // --- SEND IMAGE / VIDEO ---
 // Holds the currently-pending upload
 let pendingMedia = null;
