@@ -5432,22 +5432,31 @@ async function uploadStatus(event) {
     const mediaType = file.type.startsWith('video') ? 'video' : 'image';
     const formData = new FormData();
     formData.append('media', file);
-        formData.append('userId', getMyId());
+    formData.append('userId', getMyId());
     formData.append('userName', getMyName());
     formData.append('mediaType', mediaType);
-    formData.append('phone', currentUser.identifier || ''); 
+    formData.append('phone', currentUser.identifier || '');
+    
+    // Show loading state on the "My Status" ring
+    const myStatusImg = document.querySelector('.my-status .status-ring img');
+    if (myStatusImg) myStatusImg.src = 'https://placehold.co/100x100?text=...';
 
     try {
         const res = await fetch('/api/status', { method: 'POST', body: formData });
         const data = await res.json();
+        if (!data.url) throw new Error('Upload failed');
+        
+        // 👇 FIX: Immediately update the "My status" ring with the new image
+        if (myStatusImg) myStatusImg.src = data.url; 
+        
         console.log('✅ Status uploaded:', data);
-        loadStatuses();
+        loadStatuses(); 
     } catch (err) {
         console.error('❌ Upload failed:', err);
         alert('Status upload failed');
+        loadStatuses(); // Reload to restore original image if failed
     }
 }
-
 async function loadStatuses() {
     let list = [];
     try {
@@ -5476,6 +5485,15 @@ async function loadStatuses() {
 
     const container = document.getElementById('recentUpdatesList');
     if (!container) return;
+    // 👇 FIX: Check if I have a status and update the top "My status" ring
+    const myStatus = list.find(s => s.userId === myId);
+    const myStatusImg = document.querySelector('.my-status .status-ring img');
+    if (myStatusImg && myStatus) {
+        myStatusImg.src = myStatus.mediaUrl;
+    } else if (myStatusImg) {
+        myStatusImg.src = 'https://placehold.co/100x100?text=My'; // Reset if no status
+    }
+
     container.innerHTML = '';
 
     const myId = getMyId();
