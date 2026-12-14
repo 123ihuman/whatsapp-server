@@ -1411,15 +1411,17 @@
 
 /* ============ SETTINGS SCREEN ============ */
 .settings-screen {
-    position: absolute;
-    top: 0; left: 0;
-    width: 100%; height: 100%;
-    background: #fff;
-    z-index: 4000;
-    display: none;
-    overflow: hidden;
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #fff; z-index: 4000; overflow: hidden;
+    display: block; /* Always rendered */
+    transform: translateX(100%); /* Parked off-screen to the right */
+    transition: transform .2s ease-out;
+    will-change: transform; /* Forces GPU acceleration for instant paint */
+    pointer-events: none;
 }
-.settings-screen.active { display: block; }
+.settings-screen.active {
+    transform: translateX(0); /* Slides in */
+    pointer-events: auto;
+}
 
 .settings-page {
     position: absolute;
@@ -1935,7 +1937,7 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
         <div class="menu-item" onclick="closeDrawer();openUPI()">Payments</div>
         <div class="menu-item" onclick="closeDrawer();workInProgress('Read all')">Read all</div>
 <div class="menu-item" onclick="closeDrawer();openDecoyScreen()" style="color:#e67e22;"><i class="fas fa-user-secret"></i> Fake Screen (Decoy)</div>
-        <div class="menu-item" onclick="closeDrawer();setTimeout(function(){openSettings('home');},50)">Settings <span class="settings-dot"></span></div>
+        <div class="menu-item" onclick="openSettingsFromMenu()">Settings <span class="settings-dot"></span></div>
     </div>
     <div class="screen active" id="chatsScreen">
                 <div class="header" id="chatsHeader">
@@ -2049,7 +2051,7 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
             </div>
         </div>
 <div id="chatSearchBar" style="display:none; padding:10px; background:#fff; border-bottom:1px solid #e0e0e0; align-items:center; gap:10px;">
-    <input type="text" id="chatSearchInput" placeholder="Search messages..." oninput="searchInChat(this.value)" style="flex-grow:1; padding:8px; border:1px solid #ccc; border-radius:20px; outline:none;">
+    <input type="text" id="msgSearchInput" placeholder="Search messages..." oninput="searchInChat(this.value)" style="flex-grow:1; padding:8px; border:1px solid #ccc; border-radius:20px; outline:none;">
     <i class="fas fa-times" onclick="closeChatSearch()" style="color:#54656f; cursor:pointer; padding:5px;"></i>
 </div>
              <div class="messages-area" id="messagesArea"></div>
@@ -3863,7 +3865,7 @@ function toggleChatSearch() {
     
     if (bar.style.display === 'none') {
         bar.style.display = 'flex';
-        document.getElementById('chatSearchInput').focus();
+        document.getElementById('msgSearchInput').focus();
         // Optional: Hide header to match WhatsApp
         // originalHeaderHTML = hdr.innerHTML;
         // hdr.innerHTML = '<input type="text" placeholder="Search..." style="width:100%;padding:8px;border-radius:20px;border:none;outline:none;">';
@@ -3874,7 +3876,7 @@ function toggleChatSearch() {
 
 function closeChatSearch() {
     document.getElementById('chatSearchBar').style.display = 'none';
-    document.getElementById('chatSearchInput').value = '';
+    document.getElementById('msgSearchInput').value = '';
     searchInChat('');
 }
 
@@ -6402,90 +6404,80 @@ async function saveProfile() {
     }
 }
 // --- SETTINGS NAVIGATION ---
+function openSettingsFromMenu() {
+    document.getElementById('threeDotMenu').style.display = 'none';
+    openSettings('home');
+}
+
 function openSettings(page) {
-    playClickSound();
-    document.getElementById('settingsScreen').classList.add('active');
+    const screen = document.getElementById('settingsScreen');
     document.querySelectorAll('.settings-page').forEach(p => p.classList.remove('active'));
-    if (page === 'privacy') applyPrivacyLabels();
-    const target = document.getElementById('set_' + page);
+    const target = document.getElementById('set_' + (page || 'home'));
     if (target) target.classList.add('active');
+
+    screen.classList.add('active');
+    void screen.offsetHeight; // 👈 FORCES the browser to apply the slide instantly
+
+    if (page === 'privacy') applyPrivacyLabels();
     if (page === 'appIcon') renderIconGrid();
     if (page === 'appTheme') renderThemeGrid();
-    if (page === 'fontSize') { const v = localStorage.getItem('wa_font') || '17'; document.getElementById('fontSlider').value = v; updateFontPreview(v); }
-
-    // Populate profile header on the home page
+    if (page === 'fontSize') {
+        const v = localStorage.getItem('wa_font') || '17';
+        document.getElementById('fontSlider').value = v;
+        updateFontPreview(v);
+    }
     if (page === 'home') {
         document.getElementById('settingsName').innerText = getMyName();
         const img = document.getElementById('settingsAvatarImg');
         const letter = document.getElementById('settingsAvatarLetter');
         if (currentUser && currentUser.avatarUrl) {
-            img.src = currentUser.avatarUrl;
-            img.style.display = 'block';
-            letter.style.display = 'none';
+            img.src = currentUser.avatarUrl; img.style.display = 'block'; letter.style.display = 'none';
         } else {
-            img.style.display = 'none';
-            letter.style.display = 'block';
-            letter.innerText = getMyName().charAt(0).toUpperCase();
+            img.style.display = 'none'; letter.style.display = 'block'; letter.innerText = getMyName().charAt(0).toUpperCase();
         }
     }
 }
 
-function closeSettings() {
-// ============ DECOY SCREEN LOGIC ============
+// ============ DECOY SCREEN LOGIC (GLOBAL - MOVED OUT OF CLOSESETTINGS) ============
 function loadDecoyScreen() {
     const defaultFakeChats = [
         { name: "Grocery List", msg: "Milk, Bread, Eggs, Apples" },
         { name: "Work Notes", msg: "Meeting at 3 PM with the marketing team." },
         { name: "Ideas", msg: "Design a new logo for the project." }
     ];
-    
     const appName = localStorage.getItem('wa_decoy_name') || 'My Notes';
-    const fakeChats = JSON.parse(localStorage.getItem('wa_decoy_chats')) || defaultFakeChats;
-
+    const fakeChats = JSON.parse(localStorage.getItem('wa_decoy_chats') || '[]');
+    const listData = fakeChats.length ? fakeChats : defaultFakeChats;
     document.getElementById('decoyAppName').innerText = appName;
     const list = document.getElementById('decoyList');
     list.innerHTML = '';
-    
-    fakeChats.forEach((c, i) => {
+    listData.forEach((c) => {
         const el = document.createElement('div');
-        el.style.cssText = 'padding:15px 20px; border-bottom:1px solid #f0f0f0; cursor:pointer;';
-        el.innerHTML = `
-            <div style="font-size:16px; font-weight:600; color:#333; margin-bottom:4px;">${c.name}</div>
-            <div style="font-size:14px; color:#888;">${c.msg}</div>
-        `;
+        el.style.cssText = 'padding:15px 20px; border-bottom:1px solid #f0f2f0; cursor:pointer;';
+        el.innerHTML = '<div style="font-size:16px;font-weight:600;color:#333;margin-bottom:4px;">' + c.name +
+                       '</div><div style="font-size:14px;color:#888;">' + c.msg + '</div>';
         list.appendChild(el);
     });
 }
-
 function openDecoyScreen() {
     loadDecoyScreen();
-    const decoy = document.getElementById('decoyScreen');
-    decoy.style.display = 'flex';
+    document.getElementById('decoyScreen').style.display = 'flex';
 }
-
 function closeDecoyScreen() {
     document.getElementById('decoyScreen').style.display = 'none';
 }
-
 function promptDecoyUnlock() {
     const pin = prompt("Enter PIN to unlock:");
     if (pin === null) return;
-    
-    // Use the existing App Lock PIN
     sha256(pin).then(hash => {
         const storedPin = localStorage.getItem('wa_app_pin');
-        if (storedPin && storedPin === hash) {
-            closeDecoyScreen();
-        } else {
-            alert("Incorrect PIN");
-        }
+        if (storedPin && storedPin === hash) closeDecoyScreen();
+        else alert("Incorrect PIN");
     });
 }
-
 function editDecoyScreen() {
     const newName = prompt("Enter Fake App Name (e.g. My Notes, Calculator):", localStorage.getItem('wa_decoy_name') || 'My Notes');
     if (newName !== null) localStorage.setItem('wa_decoy_name', newName);
-
     const newChats = prompt("Enter Fake Chats (Format: Name|Message, separated by comma)\nExample: Work|Meeting at 3pm, Grocery|Milk and eggs");
     if (newChats !== null) {
         const parsed = newChats.split(',').map(part => {
@@ -6497,6 +6489,8 @@ function editDecoyScreen() {
     }
     alert("Fake Screen updated!");
 }
+
+function closeSettings() {
     playClickSound();
     document.getElementById('settingsScreen').classList.remove('active');
 }
@@ -6506,6 +6500,7 @@ try {
   const sm = localStorage.getItem('wa_starred_msgs');
   if (sm) prefs.starredMsgs = JSON.parse(sm) || [];
 } catch(e) {}
+
 /* ================= PIN ENTRY (shared) ================= */
 let pinBuffer = '';
 let pinPurpose = null;   // 'chat-lock' | 'chat-setup' | 'app-lock' | 'app-setup'
