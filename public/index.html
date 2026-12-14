@@ -6404,16 +6404,23 @@ async function saveProfile() {
 // --- SETTINGS NAVIGATION ---
 function openSettings(page) {
     playClickSound();
-    document.getElementById('settingsScreen').classList.add('active');
+    const ss = document.getElementById('settingsScreen');
+    if (ss) {
+        ss.classList.add('active');
+        // Force browser to paint immediately
+        void ss.offsetHeight;
+    }
     document.querySelectorAll('.settings-page').forEach(p => p.classList.remove('active'));
     if (page === 'privacy') applyPrivacyLabels();
     const target = document.getElementById('set_' + page);
     if (target) target.classList.add('active');
     if (page === 'appIcon') renderIconGrid();
     if (page === 'appTheme') renderThemeGrid();
-    if (page === 'fontSize') { const v = localStorage.getItem('wa_font') || '17'; document.getElementById('fontSlider').value = v; updateFontPreview(v); }
-
-    // Populate profile header on the home page
+    if (page === 'fontSize') { 
+        const v = localStorage.getItem('wa_font') || '17'; 
+        document.getElementById('fontSlider').value = v; 
+        updateFontPreview(v); 
+    }
     if (page === 'home') {
         document.getElementById('settingsName').innerText = getMyName();
         const img = document.getElementById('settingsAvatarImg');
