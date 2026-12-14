@@ -194,9 +194,21 @@
 }
 .send-btn:hover { background: #008069; }
 
-        .chat-menu{position:absolute;top:60px;right:10px;background:#fff;box-shadow:0 4px 20px rgba(0,0,0,0.25);border-radius:8px;width:230px;z-index:3500;display:none;padding:8px 0;}
-.chat-menu.active{display:block;}
-.chat-menu{position:fixed !important;top:70px !important;right:calc(50vw - 200px) !important;}
+        .chat-menu {
+    position: fixed !important;
+    top: 65px !important;
+    right: 10px !important; /* Cleaned up the messy calc() for mobile */
+    background: #fff;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+    border-radius: 8px;
+    width: 230px;
+    z-index: 3500;
+    display: none;
+    padding: 8px 0;
+    max-height: 70vh; /* 👈 CRITICAL: Limits menu to 70% of screen height */
+    overflow-y: auto; /* 👈 CRITICAL: Makes it scrollable if it gets too long */
+}
+.chat-menu.active { display: block; }
 .chat-menu .menu-item{padding:12px 20px;font-size:15px;color:#111b21;cursor:pointer;}
 .chat-menu .menu-item:hover{background:#f5f6f6;}
 .new-group-screen,.contact-info-screen{position:absolute;top:0;left:0;width:100%;height:100%;background:#fff;z-index:3100;display:none;overflow-y:auto;padding-bottom:40px;}
