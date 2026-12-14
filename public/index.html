@@ -1935,7 +1935,7 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
         <div class="menu-item" onclick="closeDrawer();openUPI()">Payments</div>
         <div class="menu-item" onclick="closeDrawer();workInProgress('Read all')">Read all</div>
 <div class="menu-item" onclick="closeDrawer();openDecoyScreen()" style="color:#e67e22;"><i class="fas fa-user-secret"></i> Fake Screen (Decoy)</div>
-        <div class="menu-item" onclick="closeDrawer();openSettings('home')">Settings <span class="settings-dot"></span></div>
+        <div class="menu-item" onclick="event.stopPropagation();closeDrawer();requestAnimationFrame(function(){openSettings('home');});">Settings <span class="settings-dot"></span></div>
     </div>
 
     <div class="screen active" id="chatsScreen">
@@ -6404,10 +6404,15 @@ async function saveProfile() {
 }
 // --- SETTINGS NAVIGATION ---
 function openSettings(page) {
-    playClickSound();
     const ss = document.getElementById('settingsScreen');
-    if (ss) ss.classList.add('active');          // 👈 show FIRST, before anything can throw
+    if (ss) {
+        ss.classList.add('active');          // show FIRST
+        void ss.offsetWidth;                 // 👈 force synchronous layout+paint NOW (before any slow work)
+    }
+    playClickSound();                        // 👈 sound moved AFTER the paint
+    
     document.querySelectorAll('.settings-page').forEach(p => p.classList.remove('active'));
+    
     try {
         if (page === 'privacy') applyPrivacyLabels();
         const target = document.getElementById('set_' + page);
@@ -6415,17 +6420,25 @@ function openSettings(page) {
         if (page === 'appIcon') renderIconGrid();
         if (page === 'appTheme') renderThemeGrid();
         if (page === 'fontSize') { const v = localStorage.getItem('wa_font') || '17'; document.getElementById('fontSlider').value = v; updateFontPreview(v); }
+
+        // Populate profile header on the home page
         if (page === 'home') {
             document.getElementById('settingsName').innerText = getMyName();
             const img = document.getElementById('settingsAvatarImg');
             const letter = document.getElementById('settingsAvatarLetter');
             if (currentUser && currentUser.avatarUrl) {
-                img.src = currentUser.avatarUrl; img.style.display = 'block'; letter.style.display = 'none';
+                img.src = currentUser.avatarUrl;
+                img.style.display = 'block';
+                letter.style.display = 'none';
             } else {
-                img.style.display = 'none'; letter.style.display = 'block'; letter.innerText = getMyName().charAt(0).toUpperCase();
+                img.style.display = 'none';
+                letter.style.display = 'block';
+                letter.innerText = getMyName().charAt(0).toUpperCase();
             }
         }
-    } catch (e) { console.warn('openSettings sub-step failed:', e); }
+    } catch (e) {
+        console.warn('openSettings sub-step failed:', e);
+    }
 }
 
 // ============ DECOY SCREEN LOGIC (GLOBAL) ============
