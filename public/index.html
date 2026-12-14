@@ -1935,7 +1935,7 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
         <div class="menu-item" onclick="closeDrawer();openUPI()">Payments</div>
         <div class="menu-item" onclick="closeDrawer();workInProgress('Read all')">Read all</div>
 <div class="menu-item" onclick="closeDrawer();openDecoyScreen()" style="color:#e67e22;"><i class="fas fa-user-secret"></i> Fake Screen (Decoy)</div>
-        <div class="menu-item" onclick="closeDrawer();openSettings('home')">Settings <span class="settings-dot"></span></div>
+        <div class="menu-item" onclick="closeDrawer();setTimeout(function(){openSettings('home');},50)">Settings <span class="settings-dot"></span></div>
     </div>
     <div class="screen active" id="chatsScreen">
                 <div class="header" id="chatsHeader">
@@ -6412,7 +6412,6 @@ function openSettings(page) {
     if (page === 'appIcon') renderIconGrid();
     if (page === 'appTheme') renderThemeGrid();
     if (page === 'fontSize') { const v = localStorage.getItem('wa_font') || '17'; document.getElementById('fontSlider').value = v; updateFontPreview(v); }
-
     // Populate profile header on the home page
     if (page === 'home') {
         document.getElementById('settingsName').innerText = getMyName();
@@ -6430,62 +6429,46 @@ function openSettings(page) {
     }
 }
 
-function closeSettings() {
-// ============ DECOY SCREEN LOGIC ============
+// ============ DECOY SCREEN LOGIC (GLOBAL — moved out of closeSettings) ============
 function loadDecoyScreen() {
     const defaultFakeChats = [
         { name: "Grocery List", msg: "Milk, Bread, Eggs, Apples" },
         { name: "Work Notes", msg: "Meeting at 3 PM with the marketing team." },
         { name: "Ideas", msg: "Design a new logo for the project." }
     ];
-    
     const appName = localStorage.getItem('wa_decoy_name') || 'My Notes';
-    const fakeChats = JSON.parse(localStorage.getItem('wa_decoy_chats')) || defaultFakeChats;
-
+    const fakeChats = JSON.parse(localStorage.getItem('wa_decoy_chats') || '[]');
+    const listData = fakeChats.length ? fakeChats : defaultFakeChats;
     document.getElementById('decoyAppName').innerText = appName;
     const list = document.getElementById('decoyList');
     list.innerHTML = '';
-    
-    fakeChats.forEach((c, i) => {
+    listData.forEach((c) => {
         const el = document.createElement('div');
-        el.style.cssText = 'padding:15px 20px; border-bottom:1px solid #f0f0f0; cursor:pointer;';
-        el.innerHTML = `
-            <div style="font-size:16px; font-weight:600; color:#333; margin-bottom:4px;">${c.name}</div>
-            <div style="font-size:14px; color:#888;">${c.msg}</div>
-        `;
+        el.style.cssText = 'padding:15px 20px; border-bottom:1px solid #f0f2f0; cursor:pointer;';
+        el.innerHTML = '<div style="font-size:16px;font-weight:600;color:#333;margin-bottom:4px;">' + c.name +
+                       '</div><div style="font-size:14px;color:#888;">' + c.msg + '</div>';
         list.appendChild(el);
     });
 }
-
 function openDecoyScreen() {
     loadDecoyScreen();
-    const decoy = document.getElementById('decoyScreen');
-    decoy.style.display = 'flex';
+    document.getElementById('decoyScreen').style.display = 'flex';
 }
-
 function closeDecoyScreen() {
     document.getElementById('decoyScreen').style.display = 'none';
 }
-
 function promptDecoyUnlock() {
     const pin = prompt("Enter PIN to unlock:");
     if (pin === null) return;
-    
-    // Use the existing App Lock PIN
     sha256(pin).then(hash => {
         const storedPin = localStorage.getItem('wa_app_pin');
-        if (storedPin && storedPin === hash) {
-            closeDecoyScreen();
-        } else {
-            alert("Incorrect PIN");
-        }
+        if (storedPin && storedPin === hash) closeDecoyScreen();
+        else alert("Incorrect PIN");
     });
 }
-
 function editDecoyScreen() {
     const newName = prompt("Enter Fake App Name (e.g. My Notes, Calculator):", localStorage.getItem('wa_decoy_name') || 'My Notes');
     if (newName !== null) localStorage.setItem('wa_decoy_name', newName);
-
     const newChats = prompt("Enter Fake Chats (Format: Name|Message, separated by comma)\nExample: Work|Meeting at 3pm, Grocery|Milk and eggs");
     if (newChats !== null) {
         const parsed = newChats.split(',').map(part => {
@@ -6496,6 +6479,11 @@ function editDecoyScreen() {
         localStorage.setItem('wa_decoy_chats', JSON.stringify(parsed));
     }
     alert("Fake Screen updated!");
+}
+
+function closeSettings() {
+    playClickSound();
+    document.getElementById('settingsScreen').classList.remove('active');
 }
     playClickSound();
     document.getElementById('settingsScreen').classList.remove('active');
