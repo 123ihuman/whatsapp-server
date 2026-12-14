@@ -1982,10 +1982,10 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
         <div class="status-header">Updates <i class="fas fa-search"></i> <i class="fas fa-ellipsis-v"></i></div>
         <div class="status-section-title">Status</div>
         <input type="file" id="statusFileInput" accept="image/*,video/*" style="display:none" onchange="uploadStatus(event)">
-<div class="my-status" onclick="document.getElementById('statusFileInput').click()">
-            <div class="status-ring"><img src="https://placehold.co/100x100?text=My"><i class="fas fa-plus"></i></div>
-            <div><div class="name" style="font-size: 16px; font-weight: 500; color: #111b21;">Add status</div><div class="time" style="font-size: 13px; color: #667781;">Disappears after 24 hours</div></div>
-        </div>
+<div class="my-status" onclick="onMyStatusTap()">
+    <div class="status-ring"><img id="myStatusImg" src="https://placehold.co/100x100?text=My"><i class="fas fa-plus" id="myStatusPlus"></i></div>
+    <div><div class="name" id="myStatusName" style="font-size: 16px; font-weight: 500; color: #111b21;">Add status</div><div class="time" id="myStatusSub" style="font-size: 13px; color: #667781;">Disappears after 24 hours</div></div>
+</div>
         <div style="display:flex; justify-content:space-between; align-items:center; padding-right:15px;">
     <div class="status-section-title" style="margin-top: 15px;">Recent updates</div>
     <i class="fas fa-sync-alt" style="color:#00a884; cursor:pointer; font-size:16px;" onclick="loadStatuses()" title="Refresh"></i>
@@ -5429,7 +5429,6 @@ function getMyName() { return currentUser ? currentUser.name : 'Me'; }
 async function uploadStatus(event) {
     const file = event.target.files[0];
     if (!file) return;
-    
     const mediaType = file.type.startsWith('video') ? 'video' : 'image';
     const formData = new FormData();
     formData.append('media', file);
@@ -5437,37 +5436,36 @@ async function uploadStatus(event) {
     formData.append('userName', getMyName());
     formData.append('mediaType', mediaType);
     formData.append('phone', currentUser.identifier || '');
-    
-    // Show loading state
-    const myStatusImg = document.querySelector('.my-status .status-ring img');
+
+    const myStatusImg = document.getElementById('myStatusImg');
     if (myStatusImg) myStatusImg.src = 'https://placehold.co/100x100?text=...';
 
     try {
         const res = await fetch('/api/status', { method: 'POST', body: formData });
-        
-        // ✅ FIX: Check if the response is OK before parsing
         if (!res.ok) {
             const errorText = await res.text();
-            console.error('❌ Server error:', res.status, errorText);
             throw new Error('Server returned ' + res.status + ': ' + errorText);
         }
-        
         const data = await res.json();
-        
-        if (!data.url) {
-            console.error('❌ No URL in response:', data);
-            throw new Error('Upload failed: No URL returned');
-        }
-        
-        // Update the "My status" ring immediately
-        if (myStatusImg) myStatusImg.src = data.url; 
-        
-        console.log('✅ Status uploaded:', data);
-        loadStatuses(); 
+        console.log('✅ Status response:', data);
+        // Backend may name the field url / mediaUrl / fileUrl / path — accept any
+        const newUrl = data.url || data.mediaUrl || data.fileUrl || data.path;
+        if (newUrl && myStatusImg) myStatusImg.src = newUrl;
+        // Always refresh from server so the circle + list are correct
+        await loadStatuses();
     } catch (err) {
         console.error('❌ Upload failed:', err);
         alert('Status upload failed: ' + err.message);
         loadStatuses();
+    }
+}
+function onMyStatusTap() {
+    if (window.__myStatus) {
+        // Already have a status → open full-screen viewer (like WhatsApp)
+        openStatusViewer(window.__myStatus);
+    } else {
+        // No status yet → open file picker
+        document.getElementById('statusFileInput').click();
     }
 }
 async function loadStatuses() {
@@ -5509,6 +5507,20 @@ async function loadStatuses() {
         myStatusImg.src = myStatus.mediaUrl;
     } else if (myStatusImg) {
         myStatusImg.src = 'https://placehold.co/100x100?text=My';
+    }
+    // Remember my status + update the circle UI (WhatsApp-style)
+    window.__myStatus = myStatus || null;
+    const plus = document.getElementById('myStatusPlus');
+    const nm   = document.getElementById('myStatusName');
+    const sub  = document.getElementById('myStatusSub');
+    if (myStatus) {
+        if (plus) plus.style.display = 'none';
+        if (nm)   nm.innerText = 'My status';
+        if (sub)  sub.innerText = 'Tap to view';
+    } else {
+        if (plus) plus.style.display = 'flex';
+        if (nm)   nm.innerText = 'Add status';
+        if (sub)  sub.innerText = 'Disappears after 24 hours';
     }
 
     container.innerHTML = '';
