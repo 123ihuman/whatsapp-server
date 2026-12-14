@@ -6404,83 +6404,89 @@ async function saveProfile() {
 }
 // --- SETTINGS NAVIGATION ---
 function openSettings(page) {
-    const ss = document.getElementById('settingsScreen');
-    if (ss) {
-        ss.classList.add('active');          // show FIRST
-        void ss.offsetWidth;                 // 👈 force synchronous layout+paint NOW (before any slow work)
-    }
-    playClickSound();                        // 👈 sound moved AFTER the paint
-    
+    playClickSound();
+    document.getElementById('settingsScreen').classList.add('active');
     document.querySelectorAll('.settings-page').forEach(p => p.classList.remove('active'));
-    
-    try {
-        if (page === 'privacy') applyPrivacyLabels();
-        const target = document.getElementById('set_' + page);
-        if (target) target.classList.add('active');
-        if (page === 'appIcon') renderIconGrid();
-        if (page === 'appTheme') renderThemeGrid();
-        if (page === 'fontSize') { const v = localStorage.getItem('wa_font') || '17'; document.getElementById('fontSlider').value = v; updateFontPreview(v); }
+    if (page === 'privacy') applyPrivacyLabels();
+    const target = document.getElementById('set_' + page);
+    if (target) target.classList.add('active');
+    if (page === 'appIcon') renderIconGrid();
+    if (page === 'appTheme') renderThemeGrid();
+    if (page === 'fontSize') { const v = localStorage.getItem('wa_font') || '17'; document.getElementById('fontSlider').value = v; updateFontPreview(v); }
 
-        // Populate profile header on the home page
-        if (page === 'home') {
-            document.getElementById('settingsName').innerText = getMyName();
-            const img = document.getElementById('settingsAvatarImg');
-            const letter = document.getElementById('settingsAvatarLetter');
-            if (currentUser && currentUser.avatarUrl) {
-                img.src = currentUser.avatarUrl;
-                img.style.display = 'block';
-                letter.style.display = 'none';
-            } else {
-                img.style.display = 'none';
-                letter.style.display = 'block';
-                letter.innerText = getMyName().charAt(0).toUpperCase();
-            }
+    // Populate profile header on the home page
+    if (page === 'home') {
+        document.getElementById('settingsName').innerText = getMyName();
+        const img = document.getElementById('settingsAvatarImg');
+        const letter = document.getElementById('settingsAvatarLetter');
+        if (currentUser && currentUser.avatarUrl) {
+            img.src = currentUser.avatarUrl;
+            img.style.display = 'block';
+            letter.style.display = 'none';
+        } else {
+            img.style.display = 'none';
+            letter.style.display = 'block';
+            letter.innerText = getMyName().charAt(0).toUpperCase();
         }
-    } catch (e) {
-        console.warn('openSettings sub-step failed:', e);
     }
 }
 
-// ============ DECOY SCREEN LOGIC (GLOBAL) ============
+function closeSettings() {
+// ============ DECOY SCREEN LOGIC ============
 function loadDecoyScreen() {
     const defaultFakeChats = [
         { name: "Grocery List", msg: "Milk, Bread, Eggs, Apples" },
         { name: "Work Notes", msg: "Meeting at 3 PM with the marketing team." },
         { name: "Ideas", msg: "Design a new logo for the project." }
     ];
+    
     const appName = localStorage.getItem('wa_decoy_name') || 'My Notes';
-    const fakeChats = JSON.parse(localStorage.getItem('wa_decoy_chats') || '[]');
-    const listData = fakeChats.length ? fakeChats : defaultFakeChats;
+    const fakeChats = JSON.parse(localStorage.getItem('wa_decoy_chats')) || defaultFakeChats;
+
     document.getElementById('decoyAppName').innerText = appName;
     const list = document.getElementById('decoyList');
     list.innerHTML = '';
-    listData.forEach((c) => {
+    
+    fakeChats.forEach((c, i) => {
         const el = document.createElement('div');
         el.style.cssText = 'padding:15px 20px; border-bottom:1px solid #f0f0f0; cursor:pointer;';
-        el.innerHTML = '<div style="font-size:16px;font-weight:600;color:#333;margin-bottom:4px;">' + c.name +
-                       '</div><div style="font-size:14px;color:#888;">' + c.msg + '</div>';
+        el.innerHTML = `
+            <div style="font-size:16px; font-weight:600; color:#333; margin-bottom:4px;">${c.name}</div>
+            <div style="font-size:14px; color:#888;">${c.msg}</div>
+        `;
         list.appendChild(el);
     });
 }
+
 function openDecoyScreen() {
     loadDecoyScreen();
-    document.getElementById('decoyScreen').style.display = 'flex';
+    const decoy = document.getElementById('decoyScreen');
+    decoy.style.display = 'flex';
 }
+
 function closeDecoyScreen() {
     document.getElementById('decoyScreen').style.display = 'none';
 }
+
 function promptDecoyUnlock() {
     const pin = prompt("Enter PIN to unlock:");
     if (pin === null) return;
+    
+    // Use the existing App Lock PIN
     sha256(pin).then(hash => {
         const storedPin = localStorage.getItem('wa_app_pin');
-        if (storedPin && storedPin === hash) closeDecoyScreen();
-        else alert("Incorrect PIN");
+        if (storedPin && storedPin === hash) {
+            closeDecoyScreen();
+        } else {
+            alert("Incorrect PIN");
+        }
     });
 }
+
 function editDecoyScreen() {
     const newName = prompt("Enter Fake App Name (e.g. My Notes, Calculator):", localStorage.getItem('wa_decoy_name') || 'My Notes');
     if (newName !== null) localStorage.setItem('wa_decoy_name', newName);
+
     const newChats = prompt("Enter Fake Chats (Format: Name|Message, separated by comma)\nExample: Work|Meeting at 3pm, Grocery|Milk and eggs");
     if (newChats !== null) {
         const parsed = newChats.split(',').map(part => {
@@ -6492,8 +6498,6 @@ function editDecoyScreen() {
     }
     alert("Fake Screen updated!");
 }
-
-function closeSettings() {
     playClickSound();
     document.getElementById('settingsScreen').classList.remove('active');
 }
