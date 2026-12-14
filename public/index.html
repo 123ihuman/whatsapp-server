@@ -5429,6 +5429,7 @@ function getMyName() { return currentUser ? currentUser.name : 'Me'; }
 async function uploadStatus(event) {
     const file = event.target.files[0];
     if (!file) return;
+    
     const mediaType = file.type.startsWith('video') ? 'video' : 'image';
     const formData = new FormData();
     formData.append('media', file);
@@ -5437,24 +5438,36 @@ async function uploadStatus(event) {
     formData.append('mediaType', mediaType);
     formData.append('phone', currentUser.identifier || '');
     
-    // Show loading state on the "My Status" ring
+    // Show loading state
     const myStatusImg = document.querySelector('.my-status .status-ring img');
     if (myStatusImg) myStatusImg.src = 'https://placehold.co/100x100?text=...';
 
     try {
         const res = await fetch('/api/status', { method: 'POST', body: formData });
-        const data = await res.json();
-        if (!data.url) throw new Error('Upload failed');
         
-        // 👇 FIX: Immediately update the "My status" ring with the new image
+        // ✅ FIX: Check if the response is OK before parsing
+        if (!res.ok) {
+            const errorText = await res.text();
+            console.error('❌ Server error:', res.status, errorText);
+            throw new Error('Server returned ' + res.status + ': ' + errorText);
+        }
+        
+        const data = await res.json();
+        
+        if (!data.url) {
+            console.error('❌ No URL in response:', data);
+            throw new Error('Upload failed: No URL returned');
+        }
+        
+        // Update the "My status" ring immediately
         if (myStatusImg) myStatusImg.src = data.url; 
         
         console.log('✅ Status uploaded:', data);
         loadStatuses(); 
     } catch (err) {
         console.error('❌ Upload failed:', err);
-        alert('Status upload failed');
-        loadStatuses(); // Reload to restore original image if failed
+        alert('Status upload failed: ' + err.message);
+        loadStatuses();
     }
 }
 async function loadStatuses() {
@@ -5469,7 +5482,7 @@ async function loadStatuses() {
             waStatuses.forEach(ws => {
                 list.push({
                     _id: ws._id,
-                    userId: ws.senderJid, // Treat JID as ID
+                    userId: ws.senderJid,
                     userName: ws.senderName,
                     mediaUrl: ws.mediaUrl,
                     mediaType: ws.mediaType,
@@ -5485,19 +5498,22 @@ async function loadStatuses() {
 
     const container = document.getElementById('recentUpdatesList');
     if (!container) return;
-    // 👇 FIX: Check if I have a status and update the top "My status" ring
+
+    // ✅ FIX: Declare myId FIRST, before using it
+    const myId = getMyId();
+
+    // Now check if I have a status and update the top "My status" ring
     const myStatus = list.find(s => s.userId === myId);
     const myStatusImg = document.querySelector('.my-status .status-ring img');
     if (myStatusImg && myStatus) {
         myStatusImg.src = myStatus.mediaUrl;
     } else if (myStatusImg) {
-        myStatusImg.src = 'https://placehold.co/100x100?text=My'; // Reset if no status
+        myStatusImg.src = 'https://placehold.co/100x100?text=My';
     }
 
     container.innerHTML = '';
 
-    const myId = getMyId();
-    // Don't show my own status in "Recent updates" (it's at the top in "My status")
+    // Don't show my own status in "Recent updates"
     const othersStatuses = list.filter(s => s.userId !== myId);
 
     if (othersStatuses.length === 0) {
@@ -5510,7 +5526,6 @@ async function loadStatuses() {
         el.className = 'status-item';
         el.style.cursor = 'pointer';
         
-        // Show a green ring if they have a status
         el.innerHTML = `
             <div class="status-ring" style="border: 2px solid #25d366; border-radius: 50%; padding: 2px;">
                 <div class="avatar" style="width: 46px; height: 46px; background:#00a884; margin:0; font-size:18px;">
