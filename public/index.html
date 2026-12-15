@@ -1811,6 +1811,36 @@ body.dark-mode .rec-pause { background: #2a3942; color: #e9edef; }
 #selectionHeader .actions i:hover {
     opacity: 0.8;
 }
+/* ===== ARCHIVED FOLDER ROW (top of chat list) ===== */
+.archived-folder {
+    display: flex; align-items: center; gap: 15px;
+    padding: 12px 15px; cursor: pointer; background: #fff;
+    border-bottom: 1px solid #f0f2f5;
+}
+.archived-folder:active { background: #f5f6f6; }
+.archived-folder .af-icon {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: #e7fce3; color: #008069;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+}
+.archived-folder .af-text { flex-grow: 1; font-size: 16px; color: #111b21; }
+.archived-folder .af-count {
+    font-size: 13px; color: #667781; display: flex; align-items: center; gap: 6px;
+}
+.archived-folder .af-count b { color: #008069; }
+body.dark-mode .archived-folder { background: #111b21; border-color: #222d34; }
+body.dark-mode .archived-folder .af-text { color: #e9edef; }
+body.dark-mode .archived-folder .af-icon { background: #025144; color: #25d366; }
+/* pinned header shown only when pinned exist */
+.pinned-chats { display: none; }
+.pinned-chats.has-pinned { display: block; }
+/* archived screen */
+.archived-screen {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: #fff; z-index: 3100; display: none; flex-direction: column;
+}
+.archived-screen.active { display: flex; }
 </style>
 </head>
 <body>
@@ -2071,6 +2101,16 @@ body.dark-mode .rec-pause { background: #2a3942; color: #e9edef; }
                 <div id="chatList"></div>
 <div id="archivedList"></div>
     </div>
+<div class="archived-screen" id="archivedScreen">
+    <div class="select-header">
+        <i class="fas fa-arrow-left" onclick="closeArchivedScreen()"></i>
+        <div>Archived</div>
+    </div>
+    <div style="padding:8px 15px;font-size:13px;color:#667781;border-bottom:1px solid #f0f2f5;">
+        <i class="fas fa-lock" style="margin-right:6px;"></i>Archived chats stay archived when you receive new messages.
+    </div>
+    <div id="archivedScreenList" style="flex-grow:1;overflow-y:auto;"></div>
+</div>
     <div class="screen" id="updatesScreen">
         <div class="status-header">Updates <i class="fas fa-search"></i> <i class="fas fa-ellipsis-v"></i></div>
         <div class="status-section-title">Status</div>
@@ -8242,7 +8282,6 @@ async function batchChatAction(action) {
     exitChatsSelectionMode();
     loadContacts();
 }
-/* ============ END CHAT SELECTION MODE ============ */
 async function loadContacts() {
     let users = [];
     try {
@@ -8253,85 +8292,139 @@ async function loadContacts() {
         const cached = localStorage.getItem('wa_cached_users');
         if (cached) users = JSON.parse(cached);
     }
+    let groups = [];
+    try {
+        const gr = await fetch('/api/groups/' + getMyId());
+        groups = await gr.json();
+    } catch (e) { groups = []; }
 
     const chatList = document.getElementById('chatList');
     if (!chatList) return;
     chatList.innerHTML = '';
 
-    const meRow = document.createElement('div');
-    meRow.className = 'chat-item';
-    meRow.dataset.roomId = makeRoomId(getMyId(), getMyId());
-    meRow.innerHTML = `
-        <div class="avatar" style="background:#00a884;" onclick="event.stopPropagation();triggerAvatarUpload()">
-            ${currentUser && currentUser.avatarUrl ? `<img src="${currentUser.avatarUrl}" alt="">` : 'My'}
-        </div>
-        <div class="chat-details">
-            <div class="chat-row-1"><span class="chat-name">${getMyName()} (You)</span></div>
-            <div class="chat-row-2"><span class="chat-msg">Tap avatar to upload photo</span></div>
-        </div>`;
-    meRow.onclick = () => openChatWindow(getMyName() + ' (You)', getMyId());
-    chatList.appendChild(meRow);
+    const archived = prefs.archived || [];
+    const pinned   = prefs.pinned   || [];
 
-    users.filter(u => u._id !== getMyId()).forEach(u => {
-        const isOnline = onlineUserIds.includes(u._id.toString());
-        const statusText = isOnline
-            ? `<span class="online-dot"></span>online`
-            : (u.hideLastSeen ? `<span class="offline-dot"></span>offline` : `<span class="offline-dot"></span>last seen ${u.lastSeen ? new Date(u.lastSeen).toLocaleString() : 'unknown'}`);
+    // ---- build a normal row for any chat ----
+    function makeRow(item) {
         const el = document.createElement('div');
         el.className = 'chat-item';
-        const roomId = makeRoomId(getMyId(), u._id);
-        el.dataset.roomId = roomId;
-
+        el.dataset.roomId = item.roomId;
+        if (item.group) el.dataset.group = '1';
+        const isPinned = pinned.includes(item.roomId);
+        el.dataset.pinned = isPinned ? '1' : '0';
+        el.dataset.favorite = item.favorite ? '1' : '0';
         el.onclick = () => {
             if (typeof chatsSelectionMode !== 'undefined' && chatsSelectionMode) {
-                toggleChatSelection(roomId, u.name, u._id);
+                toggleChatSelection(item.roomId, item.name, item.userId || item.groupId);
             } else {
-                openChatWindow(u.name, u._id);
+                openChatWindow(item.name, item.userId || item.groupId);
             }
         };
-
-        let lpTimer = null;
+        let lp = null;
         el.addEventListener('touchstart', () => {
-            lpTimer = setTimeout(() => {
-                if (typeof chatsSelectionMode !== 'undefined' && !chatsSelectionMode) enterChatsSelectionMode(roomId, u.name, u._id);
+            lp = setTimeout(() => {
+                if (typeof chatsSelectionMode !== 'undefined' && !chatsSelectionMode)
+                    enterChatsSelectionMode(item.roomId, item.name, item.userId || item.groupId);
             }, 450);
         }, { passive: true });
-        el.addEventListener('touchend', () => clearTimeout(lpTimer));
+        el.addEventListener('touchend', () => clearTimeout(lp));
 
-        const avatarHtml = u.avatarUrl ? `<img src="${u.avatarUrl}" alt="">` : u.name.charAt(0).toUpperCase();
+        let avatarHtml, subHtml;
+        if (item.me) {
+            avatarHtml = currentUser && currentUser.avatarUrl
+                ? `<img src="${currentUser.avatarUrl}" alt="">` : 'My';
+            subHtml = 'Tap avatar to upload photo';
+        } else if (item.group) {
+            avatarHtml = item.group.icon ? `<img src="${item.group.icon}" alt="">` : 'G';
+            subHtml = (item.group.members || []).length + ' members';
+        } else {
+            const u = item.user;
+            avatarHtml = u.avatarUrl ? `<img src="${u.avatarUrl}" alt="">` : u.name.charAt(0).toUpperCase();
+            const isOnline = onlineUserIds.includes(String(u._id));
+            subHtml = isOnline
+                ? `<span class="online-dot"></span>online`
+                : `<span class="offline-dot"></span>last seen ${u.lastSeen ? new Date(u.lastSeen).toLocaleString() : 'unknown'}`;
+        }
         el.innerHTML = `
-            <div class="avatar" style="background:#00a884;">${avatarHtml}</div>
+            <div class="avatar" style="background:#00a884;${item.me ? 'position:relative;' : ''}" ${item.me ? `onclick="event.stopPropagation();triggerAvatarUpload()"` : ''}>${avatarHtml}</div>
             <div class="chat-details">
-                <div class="chat-row-1"><span class="chat-name">${u.name}</span></div>
-                <div class="chat-row-2"><span class="chat-msg">${statusText}</span></div>
+                <div class="chat-row-1"><span class="chat-name">${item.name}</span></div>
+                <div class="chat-row-2"><span class="chat-msg">${subHtml}</span></div>
             </div>`;
-        const isPinned = prefs.pinned.includes(roomId);
-        el.dataset.pinned = isPinned ? '1' : '0';
-        if (isPinned) { const pin = document.createElement('i'); pin.className = 'fas fa-thumbtack pin-icon'; el.querySelector('.chat-row-2').appendChild(pin); }
-        chatList.appendChild(el);
+        if (isPinned) {
+            const pin = document.createElement('i');
+            pin.className = 'fas fa-thumbtack pin-icon';
+            el.querySelector('.chat-row-2').appendChild(pin);
+        }
+        return el;
+    }
+
+    // ---- collect all chats ----
+    const all = [];
+    all.push({ roomId: makeRoomId(getMyId(), getMyId()), name: getMyName() + ' (You)', me: true });
+    users.filter(u => u._id !== getMyId()).forEach(u => {
+        all.push({ roomId: makeRoomId(getMyId(), u._id), name: u.name, userId: u._id, user: u });
     });
+    (groups || []).forEach(g => {
+        all.push({ roomId: g.groupId, name: g.name, groupId: g.groupId, group: g });
+    });
+
+    // ---- 1) ARCHIVED FOLDER ROW (top) ----
+    const archivedChats = all.filter(c => archived.includes(c.roomId));
+    window.__archivedChats = archivedChats;
+    if (archivedChats.length) {
+        const folder = document.createElement('div');
+        folder.className = 'archived-folder';
+        folder.innerHTML =
+            '<div class="af-icon"><i class="fas fa-box-archive"></i></div>' +
+            '<div class="af-text">Archived</div>' +
+            '<div class="af-count"><b>' + archivedChats.length + '</b></div>';
+        folder.onclick = openArchivedScreen;
+        chatList.appendChild(folder);
+    }
+
+    // ---- 2) PINNED ----
+    const pinnedChats = all.filter(c => pinned.includes(c.roomId) && !archived.includes(c.roomId));
+    const pinnedWrap = document.querySelector('.pinned-chats');
+    if (pinnedChats.length) {
+        if (pinnedWrap) pinnedWrap.classList.add('has-pinned');
+        pinnedChats.forEach(c => chatList.appendChild(makeRow(c)));
+    } else if (pinnedWrap) {
+        pinnedWrap.classList.remove('has-pinned');
+    }
+
+    // ---- 3) REGULAR ----
+    const regular = all.filter(c => !pinned.includes(c.roomId) && !archived.includes(c.roomId));
+    regular.forEach(c => chatList.appendChild(makeRow(c)));
 
     applyChatFilter();
     refreshUnread();
+}
 
-    try {
-        const gr = await fetch('/api/groups/' + getMyId());
-        const groups = await gr.json();
-        (groups || []).forEach(g => {
-            const groupItem = document.createElement('div');
-            groupItem.className = 'chat-item';
-            groupItem.dataset.roomId = g.groupId;
-            const av = g.icon ? '<img src="' + g.icon + '" alt="">' : 'G';
-            groupItem.innerHTML = `
-                <div class="avatar" style="background:#00a884;">${av}</div>
-                <div class="chat-details">
-                    <div class="chat-row-1"><span class="chat-name">${g.name}</span></div>
-                    <div class="chat-row-2"><span class="chat-msg">${g.members.length} members</span></div>
-                </div>`;
-            groupItem.onclick = () => openChatWindow(g.name, g.groupId);
-            chatList.appendChild(groupItem);
+function openArchivedScreen() {
+    const list = document.getElementById('archivedScreenList');
+    const chats = window.__archivedChats || [];
+    list.innerHTML = '';
+    if (!chats.length) {
+        list.innerHTML = '<div style="padding:40px;text-align:center;color:#8696a0;">No archived chats</div>';
+    } else {
+        chats.forEach(c => {
+            const el = document.createElement('div');
+            el.className = 'chat-item';
+            el.innerHTML =
+                '<div class="avatar" style="background:#00a884;">' + (c.name.charAt(0).toUpperCase()) + '</div>' +
+                '<div class="chat-details"><div class="chat-row-1"><span class="chat-name">' + c.name + '</span></div>' +
+                '<div class="chat-row-2"><span class="chat-msg">Archived</span></div></div>' +
+                '<i class="fas fa-box-archive" style="color:#008069;"></i>';
+            el.onclick = () => openChatWindow(c.name, c.userId || c.groupId);
+            list.appendChild(el);
         });
-    } catch (e) { console.warn('load groups failed', e); }
+    }
+    document.getElementById('archivedScreen').classList.add('active');
+}
+function closeArchivedScreen() {
+    document.getElementById('archivedScreen').classList.remove('active');
 }
 /* ============ ANDROID BACK BUTTON / EDGE SWIPE ============ */
 window.addEventListener('load', () => {
@@ -8349,6 +8442,7 @@ window.addEventListener('load', () => {
                 if (document.getElementById('emojiPicker').classList.contains('active')) return document.getElementById('emojiPicker').classList.remove('active');
                 
                 // Chat Screen
+               if (document.getElementById('archivedScreen').classList.contains('active')) return closeArchivedScreen();
                 if (document.getElementById('chatWindow').style.display === 'flex') return closeChatWindow();
                 
                 // Home Screen -> Exit App
