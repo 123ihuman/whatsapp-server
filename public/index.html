@@ -2054,35 +2054,35 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
             <div class="rq-close" onclick="cancelReply()"><i class="fas fa-times"></i></div>
         </div>
                                <div class="chat-input" style="position:relative;">
-            <div class="recording-bar" id="recordingBar">
-                <div class="recording-dot"></div>
-                <div class="recording-time" id="recordingTime">0:00</div>
-                <div class="recording-cancel" onclick="cancelVoiceRecording()">Cancel</div>
-            </div>
-<i class="fas fa-font" onclick="openTextStylePicker()" style="cursor:pointer; color:#54656f; font-size:18px;" title="Text Style"></i>
-                        <div class="input-wrapper">
-                <!-- Moved "A" icon INSIDE the box -->
-                <i class="fas fa-font" onclick="openTextStylePicker()" style="cursor:pointer; color:#54656f; font-size:18px; margin-right:5px;" title="Text Style"></i>
-                
-                <i class="far fa-smile" onclick="toggleEmojiPicker(event)" style="cursor:pointer;"></i>
-                <input type="text" id="chatInput" placeholder="Message">
-                
-                <!-- Moved "Clock" icon INSIDE the box -->
-                <i class="fas fa-clock" onclick="scheduleMessage()" style="cursor:pointer; color:#54656f; font-size:18px;" title="Schedule Message"></i>
-                
-                <i class="fas fa-camera" onclick="openCamera()" title="Camera"></i>
-                <i class="fas fa-paperclip" onclick="openAttachSheet()" title="Attach" style="cursor:pointer;"></i>
-                <input type="file" id="chatFileInput" accept="image/*,video/*" capture="environment" style="display:none" onchange="sendMediaFile(event)">
-            </div>
-            
-            <!-- Only Send and Mic remain outside -->
-            <button class="send-btn" id="sendBtn" onclick="sendSimMessage()" style="display:none;">
-                <i class="fas fa-paper-plane"></i>
-            </button>
-            <button class="send-btn mic-btn" id="micBtn" onclick="toggleVoiceRecording()">
-                <i class="fas fa-microphone" id="micIcon"></i>
-            </button>
-                        </div>
+    <div class="recording-bar" id="recordingBar">
+        <div class="recording-dot"></div>
+        <div class="recording-time" id="recordingTime">0:00</div>
+        <div class="recording-cancel" onclick="cancelVoiceRecording()">Cancel</div>
+    </div>
+    
+    <div class="input-wrapper">
+        <!-- "A" icon INSIDE the box -->
+        <i class="fas fa-font" onclick="openTextStylePicker()" style="cursor:pointer; color:#54656f; font-size:18px; margin-right:5px;" title="Text Style"></i>
+        
+        <i class="far fa-smile" onclick="toggleEmojiPicker(event)" style="cursor:pointer;"></i>
+        <input type="text" id="chatInput" placeholder="Message">
+        
+        <!-- "Clock" icon INSIDE the box -->
+        <i class="fas fa-clock" onclick="scheduleMessage()" style="cursor:pointer; color:#54656f; font-size:18px; margin-left:4px;" title="Schedule Message"></i>
+        
+        <i class="fas fa-camera" onclick="openCamera()" title="Camera"></i>
+        <i class="fas fa-paperclip" onclick="openAttachSheet()" title="Attach" style="cursor:pointer;"></i>
+        <input type="file" id="chatFileInput" accept="image/*,video/*" capture="environment" style="display:none" onchange="sendMediaFile(event)">
+    </div>
+    
+    <!-- Only Send and Mic remain outside -->
+    <button class="send-btn" id="sendBtn" onclick="sendSimMessage()" style="display:none;">
+        <i class="fas fa-paper-plane"></i>
+    </button>
+    <button class="send-btn mic-btn" id="micBtn" onclick="toggleVoiceRecording()">
+        <i class="fas fa-microphone" id="micIcon"></i>
+    </button>
+</div>
     </div>
 <!-- Edit Profile Screen -->
 <div class="new-group-screen" id="editProfileScreen">
