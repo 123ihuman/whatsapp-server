@@ -148,7 +148,12 @@
     position: relative; box-shadow: 0 1px 1px rgba(0,0,0,0.15);
 }
 .msg-in  { background: #ffffff; color: #111b21; float: left;  clear: both; border-top-left-radius: 0; }
-.msg-out { background: #d9fdd3; color: #111b21; float: right; clear: both; border-top-right-radius: 0; }
+.msg-scheduled { opacity: 0.95; border: 1px dashed #00a884; }
+.sched-head { display:flex; align-items:center; gap:6px; font-size:11px; color:#008069; font-weight:600; margin-bottom:4px; }
+.sched-head i { font-size:12px; }
+.sched-foot { display:flex; justify-content:flex-end; margin-top:4px; }
+.sched-cancel { color:#8696a0; cursor:pointer; font-size:13px; padding:2px 6px; }
+.sched-cancel:active { color:#e74c3c; }
 .msg-time { font-size: 11px; color: #667781; float: right; margin-top: 5px; margin-left: 10px; }
 .tick { color: #8696a0; }
 .tick.read { color: #53bdeb; }
@@ -3658,7 +3663,7 @@ async function openChatWindow(name, userId) {
     } catch (e) {
         area.innerHTML = '';
     }
-
+renderScheduledBubbles(activeRoomId);
     // Mark read AFTER showing
     fetch('/api/messages/read', {
         method: 'POST',
@@ -4330,22 +4335,41 @@ function cancelScheduledMessage() {
     updateScheduleUI();
 }
 
+function renderScheduledBubbles(roomId) {
+    const area = document.getElementById('messagesArea');
+    if (!area) return;
+    // remove any old pending bubbles first
+    area.querySelectorAll('.msg-scheduled').forEach(e => e.remove());
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]'); } catch (e) {}
+    const mine = list
+        .filter(m => m.roomId === roomId)
+        .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+    mine.forEach(m => {
+        const el = document.createElement('div');
+        el.className = 'msg msg-out msg-scheduled';
+        const dt = new Date(m.scheduledAt);
+        const timeStr = dt.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        el.innerHTML =
+            '<div class="sched-head"><i class="fas fa-clock"></i><span>Scheduled · ' + timeStr + '</span></div>' +
+            '<div class="msg-text">' + escapeHtml(m.text) + '</div>' +
+            '<div class="sched-foot"><span class="sched-cancel" title="Cancel"><i class="fas fa-times"></i></span></div>';
+        el.querySelector('.sched-cancel').onclick = () => {
+            let cur = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
+            cur = cur.filter(x => x.createdAt !== m.createdAt);
+            localStorage.setItem('wa_scheduled_messages', JSON.stringify(cur));
+            renderScheduledBubbles(roomId);
+        };
+        area.appendChild(el);
+    });
+    area.scrollTop = area.scrollHeight;
+}
+
 function updateScheduleUI() {
+    // Bar is gone; scheduled messages now live as bubbles inside the chat
     const bar = document.getElementById('scheduleBar');
-    const textEl = document.getElementById('scheduleBarText');
-    let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
-    
-    // Find the next scheduled message for the CURRENT active room
-    const nextMsg = scheduledList.find(m => m.roomId === activeRoomId);
-    
-    if (nextMsg) {
-        const dateObj = new Date(nextMsg.scheduledAt);
-        const options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-        textEl.innerText = dateObj.toLocaleString('en-US', options);
-        bar.style.display = 'flex';
-    } else {
-        bar.style.display = 'none';
-    }
+    if (bar) bar.style.display = 'none';
+    renderScheduledBubbles(activeRoomId);
 }
 
 // The Background Checker (Runs every 30 seconds + on load)
