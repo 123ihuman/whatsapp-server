@@ -1751,6 +1751,38 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
   border: 1px dashed #00a884 !important;
   background: #d9fdd3 !important;
 }
+/* ===== WhatsApp-style hold-to-record ===== */
+#micBtn { touch-action: none; user-select: none; -webkit-user-select: none; }
+.rec-hint {
+    position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    font-size: 11px; color: #8696a0; opacity: 0; transition: opacity .15s, color .15s, transform .15s;
+    pointer-events: none;
+}
+.rec-hint i { font-size: 18px; }
+.rec-hint-cancel { left: 14px; top: -46px; }
+.rec-hint-lock   { right: 14px; top: -58px; }
+.rec-hint.show   { opacity: 1; }
+.rec-hint-cancel.armed { color: #e74c3c; transform: scale(1.15); }
+.rec-hint-lock.armed   { color: #00a884; transform: scale(1.15); }
+.rec-wave { display: flex; align-items: center; gap: 3px; height: 22px; }
+.rec-wave span {
+    width: 3px; height: 6px; background: #e74c3c; border-radius: 2px;
+    animation: waveBar .9s ease-in-out infinite;
+}
+.rec-wave span:nth-child(2){ animation-delay: .1s; }
+.rec-wave span:nth-child(3){ animation-delay: .2s; }
+.rec-wave span:nth-child(4){ animation-delay: .3s; }
+.rec-wave span:nth-child(5){ animation-delay: .4s; }
+.rec-wave span:nth-child(6){ animation-delay: .5s; }
+@keyframes waveBar { 0%,100%{ height:6px; } 50%{ height:20px; } }
+.rec-pause, .rec-send {
+    width: 38px; height: 38px; border-radius: 50%; border: none;
+    background: #f0f2f5; color: #54656f; font-size: 16px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.rec-send { background: #00a884; color: #fff; }
+.rec-pause:active, .rec-send:active { transform: scale(.92); }
+body.dark-mode .rec-pause { background: #2a3942; color: #e9edef; }
 </style>
 </head>
 <body>
@@ -2108,10 +2140,13 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
         </div>
                                <div class="chat-input" style="position:relative;">
     <div class="recording-bar" id="recordingBar">
-        <div class="recording-dot"></div>
-        <div class="recording-time" id="recordingTime">0:00</div>
-        <div class="recording-cancel" onclick="cancelVoiceRecording()">Cancel</div>
-    </div>
+    <div class="rec-hint rec-hint-cancel" id="recHintCancel"><i class="fas fa-trash"></i><span>Slide to cancel</span></div>
+    <div class="rec-hint rec-hint-lock" id="recHintLock"><i class="fas fa-lock"></i><span>Slide up to lock</span></div>
+    <div class="rec-wave" id="recWave"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="recording-time" id="recordingTime">0:00</div>
+    <button class="rec-pause" id="recPauseBtn" style="display:none;"><i class="fas fa-pause"></i></button>
+    <button class="rec-send" id="recSendBtn" style="display:none;"><i class="fas fa-paper-plane"></i></button>
+</div>
     
     <div class="input-wrapper">
         <!-- "A" icon INSIDE the box -->
@@ -2136,9 +2171,9 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
     <button class="send-btn" id="sendBtn" onclick="sendSimMessage()" style="display:none;">
         <i class="fas fa-paper-plane"></i>
     </button>
-    <button class="send-btn mic-btn" id="micBtn" onclick="toggleVoiceRecording()">
-        <i class="fas fa-microphone" id="micIcon"></i>
-    </button>
+    <button class="send-btn mic-btn" id="micBtn">
+    <i class="fas fa-microphone" id="micIcon"></i>
+</button>
 </div>
     </div>
 <!-- Edit Profile Screen -->
@@ -4618,103 +4653,174 @@ async function sendCameraPhoto(event) {
     }
 }
 
-// --- VOICE RECORDING ---
+// --- VOICE RECORDING (WhatsApp mobile hold-to-record) ---
 let mediaRecorder = null;
 let audioChunks = [];
 let isRecording = false;
-let recordingStartTime = 0;
-let recordingTimer = null;
+let isPaused = false;
+let isLocked = false;
 let cancelledRecording = false;
+let recordingStartTime = 0;
+let pausedDuration = 0;
+let pauseStartTime = 0;
+let recordingTimer = null;
+let touchStartX = 0, touchStartY = 0;
 
-async function toggleVoiceRecording() {
-    if (!activeRoomId) return alert('Open a chat first');
-    if (isRecording) return stopVoiceRecording(false);
+function vibrate(ms){ try { if (navigator.vibrate) navigator.vibrate(ms); } catch(e){} }
 
+async function startRecording(){
+    if (!activeRoomId) { alert('Open a chat first'); return false; }
+    if (isRecording) return true;
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaRecorder = new MediaRecorder(stream);
         audioChunks = [];
         cancelledRecording = false;
-
-        mediaRecorder.ondataavailable = (e) => {
-            if (e.data.size > 0) audioChunks.push(e.data);
-        };
-
-        mediaRecorder.onstop = async () => {
-            stream.getTracks().forEach(t => t.stop());
-            stopRecordingUI();
-            if (cancelledRecording) return;
-
-            const blob = new Blob(audioChunks, { type: 'audio/webm' });
-            if (blob.size < 800) return; // too short
-
-            const formData = new FormData();
-            formData.append('media', blob, 'voice_' + Date.now() + '.webm');
-            try {
-                const res = await fetch('/api/message-media', { method: 'POST', body: formData });
-                const data = await res.json();
-                if (!data.url) throw new Error('Upload failed');
-                socket.emit('sendMessage', {
-                    roomId: activeRoomId,
-                    sender: getMyId(),
-                    senderName: getMyName(),
-                    text: '',
-                    mediaUrl: data.url,
-                    mediaType: 'audio'
-                });
-                playSendSound();
-            } catch (err) {
-                alert('Voice upload failed');
-            }
-        };
-
+        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+        mediaRecorder.onstop = onRecorderStop;
         mediaRecorder.start();
-        isRecording = true;
+        isRecording = true; isPaused = false; isLocked = false;
+        pausedDuration = 0; recordingStartTime = Date.now();
         startRecordingUI();
-    } catch (err) {
-        alert('Microphone permission denied');
-    }
+        return true;
+    } catch (err) { alert('Microphone permission denied'); return false; }
 }
 
-function startRecordingUI() {
-    recordingStartTime = Date.now();
-    const bar   = document.getElementById('recordingBar');
-    const timer = document.getElementById('recordingTime');
-    const btn   = document.getElementById('micBtn');
-    if (bar)   bar.classList.add('active');
-    if (btn)   btn.classList.add('recording');
-    if (timer) timer.textContent = '0:00';
+function startRecordingUI(){
+    document.getElementById('recordingBar').classList.add('active');
+    document.getElementById('micBtn').style.display = 'none';
+    document.getElementById('sendBtn').style.display = 'none';
+    document.getElementById('recPauseBtn').style.display = 'none';
+    document.getElementById('recSendBtn').style.display = 'none';
+    document.getElementById('recHintCancel').classList.add('show');
+    document.getElementById('recHintLock').classList.add('show');
+    document.getElementById('recordingTime').textContent = '0:00';
     updateRecordingTime();
     recordingTimer = setInterval(updateRecordingTime, 200);
 }
 
-function updateRecordingTime() {
-    const s   = Math.floor((Date.now() - recordingStartTime) / 1000);
-    const m   = Math.floor(s / 60);
-    const sec = s % 60;
-    const el  = document.getElementById('recordingTime');
-    if (el) el.textContent = m + ':' + (sec < 10 ? '0' : '') + sec;
+function updateRecordingTime(){
+    if (isPaused) return;
+    const s = Math.floor((Date.now() - recordingStartTime - pausedDuration) / 1000);
+    const m = Math.floor(s / 60), sec = s % 60;
+    document.getElementById('recordingTime').textContent = m + ':' + (sec < 10 ? '0' : '') + sec;
 }
 
-function stopRecordingUI() {
-    isRecording = false;
+function onRecorderStop(){
+    if (mediaRecorder && mediaRecorder.stream) mediaRecorder.stream.getTracks().forEach(t => t.stop());
+    stopRecordingUI();
+    if (cancelledRecording) return;
+    const blob = new Blob(audioChunks, { type: 'audio/webm' });
+    if (blob.size < 800) return; // too short, ignore
+    const formData = new FormData();
+    formData.append('media', blob, 'voice_' + Date.now() + '.webm');
+    fetch('/api/message-media', { method: 'POST', body: formData })
+        .then(r => r.json())
+        .then(data => {
+            if (!data.url) throw new Error('upload failed');
+            socket.emit('sendMessage', {
+                roomId: activeRoomId, sender: getMyId(), senderName: getMyName(),
+                text: '', mediaUrl: data.url, mediaType: 'audio'
+            });
+            playSendSound();
+        })
+        .catch(() => alert('Voice upload failed'));
+}
+
+function stopRecordingUI(){
+    isRecording = false; isPaused = false; isLocked = false;
     const bar = document.getElementById('recordingBar');
-    const btn = document.getElementById('micBtn');
     if (bar) bar.classList.remove('active');
-    if (btn) btn.classList.remove('recording');
+    document.getElementById('micBtn').style.display = 'flex';
+    document.getElementById('recHintCancel').classList.remove('show','armed');
+    document.getElementById('recHintLock').classList.remove('show','armed');
+    document.getElementById('recPauseBtn').style.display = 'none';
+    document.getElementById('recSendBtn').style.display = 'none';
     if (recordingTimer) { clearInterval(recordingTimer); recordingTimer = null; }
-}
-
-function stopVoiceRecording(cancel) {
-    if (!mediaRecorder) return;
-    cancelledRecording = !!cancel;
-    try { mediaRecorder.stop(); } catch(e) {}
     mediaRecorder = null;
 }
 
-function cancelVoiceRecording() {
-    stopVoiceRecording(true);
+function cancelVoiceRecording(){
+    cancelledRecording = true;
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') { try { mediaRecorder.stop(); } catch(e){} }
+    stopRecordingUI();
 }
+
+/* ---- Gesture handlers on the mic button ---- */
+(function bindMicGestures(){
+    const mic = document.getElementById('micBtn');
+    if (!mic) return;
+
+    mic.addEventListener('touchstart', async (e) => {
+        e.preventDefault();
+        const t = e.touches[0];
+        touchStartX = t.clientX; touchStartY = t.clientY;
+        await startRecording();
+    }, { passive: false });
+
+    mic.addEventListener('touchmove', (e) => {
+        if (!isRecording) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        const dx = t.clientX - touchStartX;
+        const dy = t.clientY - touchStartY;
+        const cancelHint = document.getElementById('recHintCancel');
+        const lockHint   = document.getElementById('recHintLock');
+        // slide LEFT → cancel
+        const cancelArmed = dx < -70;
+        // slide UP → lock
+        const lockArmed   = dy < -70;
+        cancelHint.classList.toggle('armed', cancelArmed);
+        lockHint.classList.toggle('armed', lockArmed);
+        if (cancelArmed && !cancelHint._v) { vibrate(10); cancelHint._v = true; }
+        if (!cancelArmed) cancelHint._v = false;
+        if (lockArmed && !lockHint._v) { vibrate(10); lockHint._v = true; }
+        if (!lockArmed) lockHint._v = false;
+    }, { passive: false });
+
+    mic.addEventListener('touchend', (e) => {
+        if (!isRecording) return;
+        const cancelArmed = document.getElementById('recHintCancel').classList.contains('armed');
+        const lockArmed   = document.getElementById('recHintLock').classList.contains('armed');
+        if (cancelArmed) {
+            cancelVoiceRecording();
+        } else if (lockArmed) {
+            // hands-free: keep recording, show controls
+            isLocked = true;
+            document.getElementById('recHintCancel').classList.remove('show','armed');
+            document.getElementById('recHintLock').classList.remove('show','armed');
+            document.getElementById('recPauseBtn').style.display = 'flex';
+            document.getElementById('recSendBtn').style.display = 'flex';
+            vibrate(20);
+        } else {
+            // plain release → send
+            vibrate(20);
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+        }
+    });
+
+    // Locked-mode buttons
+    document.getElementById('recPauseBtn').onclick = () => {
+        if (!mediaRecorder) return;
+        if (isPaused) {
+            mediaRecorder.resume(); isPaused = false;
+            pausedDuration += Date.now() - pauseStartTime;
+            document.getElementById('recPauseBtn').innerHTML = '<i class="fas fa-pause"></i>';
+            document.getElementById('recordingTime').style.color = '#e74c3c';
+            recordingTimer = setInterval(updateRecordingTime, 200);
+        } else {
+            mediaRecorder.pause(); isPaused = true; pauseStartTime = Date.now();
+            document.getElementById('recPauseBtn').innerHTML = '<i class="fas fa-play"></i>';
+            document.getElementById('recordingTime').style.color = '#8696a0';
+            clearInterval(recordingTimer);
+        }
+        vibrate(10);
+    };
+    document.getElementById('recSendBtn').onclick = () => {
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+        vibrate(20);
+    };
+})();
 // --- UPI / Google Pay ---
 function openUPI() {
     // Try Google Pay / PhonePe / Paytm via UPI deep link
@@ -4731,6 +4837,7 @@ function openUPI() {
        // --- TYPING + INPUT LISTENER ---
     let typingCooldown = null;
         document.getElementById('chatInput').addEventListener('input', function () {
+    if (isRecording) return;
         const hasText = this.value.trim().length > 0;
         const sendBtn = document.getElementById('sendBtn');
         const micBtn  = document.getElementById('micBtn');
