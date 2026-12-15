@@ -2920,6 +2920,11 @@ body.dark-mode .archived-folder .af-icon { background: #025144; color: #25d366; 
     <textarea id="waText" placeholder="Message…" rows="3"></textarea>
     <div id="waError" style="color:#e74c3c;font-size:13px;min-height:18px;text-align:center;"></div>
     <button class="wa-send" id="waSendBtn" onclick="sendWhatsAppFromApp()">Send</button>
+<button class="wa-send" style="background:#f59e0b; margin-top:8px;" onclick="openWhatsAppScheduler()">
+    <i class="fas fa-clock" style="margin-right:6px;"></i> Schedule for WhatsApp
+</button>
+<!-- Hidden picker for WhatsApp schedule -->
+<input type="datetime-local" id="waSchedulePicker" style="display:none;" onchange="handleWhatsAppSchedulePick(event)">
     <button class="wa-cancel" onclick="closeWhatsAppSheet()">Cancel</button>
   </div>
 </div>
@@ -4654,25 +4659,43 @@ function updateScheduleUI() {
 }
 
 // The Background Checker (Runs every 30 seconds + on load)
+// The Background Checker (Runs every 30 seconds + on load)
 function checkAndSendScheduledMessages() {
     let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
     if (scheduledList.length === 0) return;
-    scheduledList.sort((a,b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
     
+    scheduledList.sort((a,b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
     const now = new Date();
     let changed = false;
     
     scheduledList = scheduledList.filter(msg => {
         const sendTime = new Date(msg.scheduledAt);
         if (now >= sendTime) {
-            // TIME HAS ARRIVED! Send it via Socket.io
             console.log('⏰ Auto-sending scheduled message:', msg.text);
-            socket.emit('sendMessage', {
-                roomId: msg.roomId,
-                sender: getMyId(),
-                senderName: getMyName(),
-                text: msg.text
-            });
+            
+            // 👇 NEW: Check if it's a WhatsApp message
+            if (msg.type === 'whatsapp') {
+                fetch('/api/send-whatsapp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: msg.phone, text: msg.text })
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) console.log('✅ WhatsApp scheduled message sent!');
+                    else alert('Failed to send WhatsApp message: ' + (data.error || 'Unknown error'));
+                })
+                .catch(e => alert('Network error sending WhatsApp message'));
+            } 
+            // 👇 OLD: Normal app message
+            else {
+                socket.emit('sendMessage', {
+                    roomId: msg.roomId,
+                    sender: getMyId(),
+                    senderName: getMyName(),
+                    text: msg.text
+                });
+            }
             changed = true;
             return false; // Remove from list
         }
@@ -4681,8 +4704,49 @@ function checkAndSendScheduledMessages() {
     
     if (changed) {
         localStorage.setItem('wa_scheduled_messages', JSON.stringify(scheduledList));
-        updateScheduleUI(); // Refresh UI if we are in that chat
+        updateScheduleUI(); 
     }
+}
+/* ================= WHATSAPP SCHEDULER ================= */
+function openWhatsAppScheduler() {
+    const phone = document.getElementById('waPhone').value.trim();
+    const text = document.getElementById('waText').value.trim();
+    
+    if (!phone || !text) {
+        alert('Please enter a phone number and a message first.');
+        return;
+    }
+    
+    const picker = document.getElementById('waSchedulePicker');
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    picker.min = now.toISOString().slice(0,16);
+    picker.value = ''; 
+    picker.showPicker(); // Opens native mobile calendar/clock
+}
+
+function handleWhatsAppSchedulePick(event) {
+    const val = event.target.value;
+    if (!val) return;
+    
+    const phone = document.getElementById('waPhone').value.trim();
+    const text = document.getElementById('waText').value.trim();
+    const dateObj = new Date(val);
+    const options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+    const formatted = dateObj.toLocaleString('en-US', options);
+
+    let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
+    scheduledList.push({
+        type: 'whatsapp',       // 👇 Flag to tell the checker to use WhatsApp API
+        phone: phone,
+        text: text,
+        scheduledAt: dateObj.toISOString(),
+        createdAt: new Date().toISOString()
+    });
+    localStorage.setItem('wa_scheduled_messages', JSON.stringify(scheduledList));
+
+    alert('✅ WhatsApp message scheduled for ' + formatted + '! It will send automatically.');
+    closeWhatsAppSheet(); // Close the popup
 }
 
 // Start the background checker
