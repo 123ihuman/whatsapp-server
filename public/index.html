@@ -4292,22 +4292,28 @@ function scheduleMessage() {
 function handleSchedulePick(event) {
     const val = event.target.value;
     if (!val) return;
-    
+    const txt = document.getElementById('chatInput').value.trim();
+    if (!txt) { alert('Type a message first, then schedule it.'); return; }
+
     const dateObj = new Date(val);
     const options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
     const formatted = dateObj.toLocaleString('en-US', options);
-    
-    // Save to LocalStorage holding queue
+
     let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
     scheduledList.push({
         roomId: activeRoomId,
-        text: document.getElementById('chatInput').value.trim(),
+        text: txt,
         scheduledAt: dateObj.toISOString(),
         createdAt: new Date().toISOString()
     });
     localStorage.setItem('wa_scheduled_messages', JSON.stringify(scheduledList));
-    
-    // Show UI
+
+    // 👇 FIX: clear the input + reset buttons so the text is NOT double-sent
+    const input = document.getElementById('chatInput');
+    input.value = '';
+    document.getElementById('sendBtn').style.display = 'none';
+    document.getElementById('micBtn').style.display  = 'flex';
+
     updateScheduleUI();
     alert('Message scheduled for ' + formatted + '! It will send automatically.');
 }
@@ -4346,6 +4352,7 @@ function updateScheduleUI() {
 function checkAndSendScheduledMessages() {
     let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
     if (scheduledList.length === 0) return;
+    scheduledList.sort((a,b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
     
     const now = new Date();
     let changed = false;
@@ -4376,30 +4383,7 @@ function checkAndSendScheduledMessages() {
 // Start the background checker
 setInterval(checkAndSendScheduledMessages, 30000); // Check every 30 seconds
 checkAndSendScheduledMessages(); // Check immediately on load
-/* ================= END SCHEDULE ENGINE ================= */
 
-function handleSchedulePick(event) {
-    const val = event.target.value;
-    if (!val) return;
-    
-    const dateObj = new Date(val);
-    // Format it nicely: "Today, 14:30" or "Dec 16, 09:00 AM"
-    const options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-    const formatted = dateObj.toLocaleString('en-US', options);
-    
-    // Save to window variable so sendSimMessage can use it
-    window.scheduledTime = dateObj.toISOString();
-    
-    // Show the preview bar
-    document.getElementById('scheduleBarText').innerText = formatted;
-    document.getElementById('scheduleBar').classList.add('active');
-}
-
-function cancelSchedule() {
-    window.scheduledTime = null;
-    document.getElementById('schedulePicker').value = '';
-    document.getElementById('scheduleBar').classList.remove('active');
-}
 function cancelReply() {
     replyingTo = null;
     document.getElementById('replyBar').classList.remove('active');
@@ -4465,7 +4449,6 @@ function sendSimMessage() {
         scheduledAt: window.scheduledTime || null,
         expiresAt: activeDisappearingSecs > 0 ? new Date(Date.now() + activeDisappearingSecs * 1000) : null
     });
-   cancelScheduledMessage(); // Clear the schedule bar if sent manually
    document.getElementById('scheduleBar').classList.remove('active');
     // 👇 NEW: clear the box + switch Send button back to Mic
     input.value = '';
