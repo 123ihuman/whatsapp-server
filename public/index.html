@@ -2066,6 +2066,14 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
     </div>
     <div class="rq-close" onclick="cancelSchedule()"><i class="fas fa-times"></i></div>
 </div>
+<!-- SCHEDULED MESSAGE PREVIEW BAR -->
+<div class="reply-bar" id="scheduleBar" style="border-left-color: #f59e0b; display: none;">
+    <div class="rq-content">
+        <div class="rq-name" style="color: #f59e0b;">⏰ Scheduled Message</div>
+        <div class="rq-text" id="scheduleBarText">Waiting for time...</div>
+    </div>
+    <div class="rq-close" onclick="cancelScheduledMessage()"><i class="fas fa-times"></i></div>
+</div>
         <div class="reply-bar" id="replyBar">
             <div class="rq-content">
                 <div class="rq-name" id="replyBarName"></div>
@@ -2093,6 +2101,8 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
         <i class="fas fa-camera" onclick="openCamera()" title="Camera"></i>
         <i class="fas fa-paperclip" onclick="openAttachSheet()" title="Attach" style="cursor:pointer;"></i>
         <input type="file" id="chatFileInput" accept="image/*,video/*" capture="environment" style="display:none" onchange="sendMediaFile(event)">
+<!-- HIDDEN NATIVE DATE/TIME PICKER -->
+<input type="datetime-local" id="schedulePicker" style="display:none;" onchange="handleSchedulePick(event)">
 <!-- HIDDEN NATIVE DATE/TIME PICKER -->
 <input type="datetime-local" id="schedulePicker" style="display:none;" onchange="handleSchedulePick(event)">
     </div>
@@ -3938,6 +3948,7 @@ function addToCustomList() {
     document.getElementById('attachSheet').classList.remove('active');
     
     document.getElementById('chatInput').value = "";
+updateScheduleUI();
 }
 // --- REPLY TO MESSAGE ---
 let replyingTo = null;
@@ -4263,18 +4274,109 @@ function replyToMessage(msgId, senderName, previewText) {
     document.getElementById('chatInput').focus();
 }
 
+/* ================= SCHEDULE MESSAGE ENGINE ================= */
 function scheduleMessage() {
-    // Open the native mobile date/time picker
-    const picker = document.getElementById('schedulePicker');
+    if (!activeRoomId) return alert('Open a chat first to schedule a message.');
+    const input = document.getElementById('chatInput');
+    if (!input.value.trim()) return alert('Type a message first, then schedule it.');
     
-    // Set minimum time to now (can't schedule in the past)
+    const picker = document.getElementById('schedulePicker');
+    // Set minimum time to now
     const now = new Date();
     now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
     picker.min = now.toISOString().slice(0,16);
-    
-    picker.value = ''; // Reset previous value
-    picker.showPicker(); // Opens the native UI on mobile
+    picker.value = ''; 
+    picker.showPicker(); // Opens native mobile calendar/clock
 }
+
+function handleSchedulePick(event) {
+    const val = event.target.value;
+    if (!val) return;
+    
+    const dateObj = new Date(val);
+    const options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+    const formatted = dateObj.toLocaleString('en-US', options);
+    
+    // Save to LocalStorage holding queue
+    let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
+    scheduledList.push({
+        roomId: activeRoomId,
+        text: document.getElementById('chatInput').value.trim(),
+        scheduledAt: dateObj.toISOString(),
+        createdAt: new Date().toISOString()
+    });
+    localStorage.setItem('wa_scheduled_messages', JSON.stringify(scheduledList));
+    
+    // Show UI
+    updateScheduleUI();
+    alert('Message scheduled for ' + formatted + '! It will send automatically.');
+}
+
+function cancelScheduledMessage() {
+    // Clears the NEXT scheduled message for this room (simple queue)
+    let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
+    // Find the next one for this room and remove it
+    const idx = scheduledList.findIndex(m => m.roomId === activeRoomId);
+    if (idx > -1) {
+        scheduledList.splice(idx, 1);
+        localStorage.setItem('wa_scheduled_messages', JSON.stringify(scheduledList));
+    }
+    updateScheduleUI();
+}
+
+function updateScheduleUI() {
+    const bar = document.getElementById('scheduleBar');
+    const textEl = document.getElementById('scheduleBarText');
+    let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
+    
+    // Find the next scheduled message for the CURRENT active room
+    const nextMsg = scheduledList.find(m => m.roomId === activeRoomId);
+    
+    if (nextMsg) {
+        const dateObj = new Date(nextMsg.scheduledAt);
+        const options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+        textEl.innerText = dateObj.toLocaleString('en-US', options);
+        bar.style.display = 'flex';
+    } else {
+        bar.style.display = 'none';
+    }
+}
+
+// The Background Checker (Runs every 30 seconds + on load)
+function checkAndSendScheduledMessages() {
+    let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
+    if (scheduledList.length === 0) return;
+    
+    const now = new Date();
+    let changed = false;
+    
+    scheduledList = scheduledList.filter(msg => {
+        const sendTime = new Date(msg.scheduledAt);
+        if (now >= sendTime) {
+            // TIME HAS ARRIVED! Send it via Socket.io
+            console.log('⏰ Auto-sending scheduled message:', msg.text);
+            socket.emit('sendMessage', {
+                roomId: msg.roomId,
+                sender: getMyId(),
+                senderName: getMyName(),
+                text: msg.text
+            });
+            changed = true;
+            return false; // Remove from list
+        }
+        return true; // Keep in list
+    });
+    
+    if (changed) {
+        localStorage.setItem('wa_scheduled_messages', JSON.stringify(scheduledList));
+        updateScheduleUI(); // Refresh UI if we are in that chat
+    }
+}
+
+// Start the background checker
+setInterval(checkAndSendScheduledMessages, 30000); // Check every 30 seconds
+checkAndSendScheduledMessages(); // Check immediately on load
+/* ================= END SCHEDULE ENGINE ================= */
 
 function handleSchedulePick(event) {
     const val = event.target.value;
@@ -4363,7 +4465,7 @@ function sendSimMessage() {
         scheduledAt: window.scheduledTime || null,
         expiresAt: activeDisappearingSecs > 0 ? new Date(Date.now() + activeDisappearingSecs * 1000) : null
     });
-    window.scheduledTime = null;
+   cancelScheduledMessage(); // Clear the schedule bar if sent manually
    document.getElementById('scheduleBar').classList.remove('active');
     // 👇 NEW: clear the box + switch Send button back to Mic
     input.value = '';
