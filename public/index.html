@@ -1783,6 +1783,34 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
 .rec-send { background: #00a884; color: #fff; }
 .rec-pause:active, .rec-send:active { transform: scale(.92); }
 body.dark-mode .rec-pause { background: #2a3942; color: #e9edef; }
+/* ===== MESSAGE SELECTION MODE CSS ===== */
+.msg.selected {
+    background: #d1f4cc !important; /* Light green for selected */
+    border: 2px solid #00a884;
+}
+.msg.selected::after {
+    content: '✓';
+    position: absolute;
+    top: 5px;
+    right: 8px;
+    background: #00a884;
+    color: white;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+}
+#selectionHeader .actions i {
+    cursor: pointer;
+    font-size: 20px;
+}
+#selectionHeader .actions i:hover {
+    opacity: 0.8;
+}
 </style>
 </head>
 <body>
@@ -1853,6 +1881,14 @@ body.dark-mode .rec-pause { background: #2a3942; color: #e9edef; }
 
 <input type="file" id="avatarFileInput" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
 <div class="app-container">
+<!-- MESSAGE SELECTION MENU (Hidden by default) -->
+<div class="chat-menu" id="selectionMenu" style="display:none;" onclick="event.stopPropagation();">
+    <div class="menu-item" onclick="selectAllMessages()"><i class="fas fa-check-square"></i> Select all</div>
+    <div class="menu-item" onclick="copySelectedMessages()"><i class="fas fa-copy"></i> Copy</div>
+    <div class="menu-item" onclick="pinSelectedMessages()"><i class="fas fa-thumbtack"></i> Pin</div>
+    <div class="menu-item" onclick="showMessageInfoForSelected()"><i class="fas fa-info-circle"></i> Info</div>
+    <div class="menu-item" onclick="exitMessageSelection()"><i class="fas fa-times"></i> Deselect</div>
+</div>
        <div class="chat-menu" id="chatMenu" onclick="event.stopPropagation();">
 <div class="menu-item" onclick="closeChatMenu();openContactInfo()">Contact info</div>
 <div class="menu-item" onclick="closeChatMenu();openGroupInfo()" id="groupInfoMenuItem" style="display:none;">Group info</div>
@@ -2095,6 +2131,16 @@ body.dark-mode .rec-pause { background: #2a3942; color: #e9edef; }
 <div id="selectContactList"></div>
 </div>
 <div class="chat-window" id="chatWindow">
+<!-- MESSAGE SELECTION HEADER (Hidden by default) -->
+<div class="chat-window-header" id="selectionHeader" style="display:none; background:#00a884;">
+    <i class="fas fa-arrow-left" onclick="exitMessageSelection()" style="color:white;"></i>
+    <div class="name" id="selectionCount" style="color:white; font-size:20px; font-weight:600;">1</div>
+    <div class="actions">
+        <i class="fas fa-share" onclick="forwardSelectedMessages()" style="color:white; margin-right:20px;" title="Forward"></i>
+        <i class="fas fa-trash" onclick="deleteSelectedMessages()" style="color:white; margin-right:20px;" title="Delete"></i>
+        <i class="fas fa-star" onclick="starSelectedMessages()" style="color:white;" title="Star"></i>
+    </div>
+</div>
         <div class="chat-window-header" onclick="if(event.target.id==='chatName'||event.target.id==='chatAvatar'){ if(activeRoomId && activeRoomId.startsWith('group_')) openGroupInfo(); else openContactInfo(); }">
             <i class="fas fa-arrow-left" onclick="closeChatWindow()"></i>
             <div class="avatar" id="chatAvatar">R</div>
@@ -3914,7 +3960,7 @@ renderReactions(div, m.reactions);
         if (m.deleted) return;
         pressX = e.touches[0].clientX;
         pressY = e.touches[0].clientY;
-        pressTimer = setTimeout(() => { openMsgActions(m, div); pressTimer = null; }, 450);
+        pressTimer = setTimeout(() => { enterMessageSelection(m._id, div); pressTimer = null; }, 450);
     }, { passive: true });
     div.addEventListener('touchmove', (e) => {
         if (!pressTimer) return;
@@ -4216,9 +4262,129 @@ function promptEditLastMessage() {
 }
 
 // Simple selection mode placeholder
-function enterMessageSelectionMode() {
-    alert("Long-press any message to select it, then use the top bar to delete or forward!");
-    // We already built the long-press to select context menu in the swipe task!
+/* ================= MESSAGE SELECTION MODE ================= */
+let selectedMsgIds = [];
+let isSelectionMode = false;
+
+// Triggered by long-press in renderMessage
+function enterMessageSelection(msgId, element) {
+    isSelectionMode = true;
+    selectedMsgIds = [msgId];
+    updateSelectionUI();
+    toggleBubbleSelection(element, msgId);
+}
+
+function exitMessageSelection() {
+    isSelectionMode = false;
+    selectedMsgIds = [];
+    // Remove 'selected' class from all bubbles
+    document.querySelectorAll('.msg.selected').forEach(el => el.classList.remove('selected'));
+    updateSelectionUI();
+}
+
+function updateSelectionUI() {
+    const standardHeader = document.querySelector('.chat-window-header:not(#selectionHeader)');
+    const standardMenu = document.getElementById('chatMenu');
+    const selectionHeader = document.getElementById('selectionHeader');
+    const selectionMenu = document.getElementById('selectionMenu');
+    const countEl = document.getElementById('selectionCount');
+
+    if (isSelectionMode) {
+        // Hide standard, show selection
+        if (standardHeader) standardHeader.style.display = 'none';
+        if (standardMenu) standardMenu.style.display = 'none';
+        selectionHeader.style.display = 'flex';
+        selectionMenu.style.display = 'block';
+        countEl.innerText = selectedMsgIds.length;
+    } else {
+        // Show standard, hide selection
+        if (standardHeader) standardHeader.style.display = 'flex';
+        if (standardMenu) standardMenu.style.display = 'none'; // Keep standard menu hidden until 3-dot clicked
+        selectionHeader.style.display = 'none';
+        selectionMenu.style.display = 'none';
+    }
+}
+
+function toggleBubbleSelection(element, msgId) {
+    if (selectedMsgIds.includes(msgId)) {
+        selectedMsgIds = selectedMsgIds.filter(id => id !== msgId);
+        element.classList.remove('selected');
+    } else {
+        selectedMsgIds.push(msgId);
+        element.classList.add('selected');
+    }
+    // Update counter
+    document.getElementById('selectionCount').innerText = selectedMsgIds.length;
+    // If count is 0, exit mode
+    if (selectedMsgIds.length === 0) exitMessageSelection();
+}
+
+// Allow tapping other messages to add to selection
+document.getElementById('messagesArea').addEventListener('click', function(e) {
+    if (!isSelectionMode) return;
+    const msgEl = e.target.closest('.msg');
+    if (msgEl && msgEl.dataset.msgId) {
+        e.stopPropagation(); // Stop normal click
+        toggleBubbleSelection(msgEl, msgEl.dataset.msgId);
+    }
+});
+
+// --- ACTION FUNCTIONS ---
+function selectAllMessages() {
+    document.querySelectorAll('.msg').forEach(el => {
+        if (el.dataset.msgId && !selectedMsgIds.includes(el.dataset.msgId)) {
+            selectedMsgIds.push(el.dataset.msgId);
+            el.classList.add('selected');
+        }
+    });
+    document.getElementById('selectionCount').innerText = selectedMsgIds.length;
+}
+
+function copySelectedMessages() {
+    let text = "";
+    selectedMsgIds.forEach(id => {
+        const el = document.querySelector(`.msg[data-msg-id="${id}"]`);
+        if (el) text += el.querySelector('.msg-text')?.innerText + "\n";
+    });
+    navigator.clipboard.writeText(text).then(() => alert('Copied ' + selectedMsgIds.length + ' messages'));
+    exitMessageSelection();
+}
+
+function deleteSelectedMessages() {
+    if (!confirm('Delete ' + selectedMsgIds.length + ' messages?')) return;
+    selectedMsgIds.forEach(id => {
+        fetch('/api/messages/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ msgId: id, userId: getMyId() })
+        });
+    });
+    exitMessageSelection();
+}
+
+function starSelectedMessages() {
+    selectedMsgIds.forEach(id => toggleStarMessage(id));
+    exitMessageSelection();
+}
+
+function forwardSelectedMessages() {
+    alert('Forwarding ' + selectedMsgIds.length + ' messages... (Logic to be added)');
+    exitMessageSelection();
+}
+
+function pinSelectedMessages() {
+    alert('Pinning ' + selectedMsgIds.length + ' messages...');
+    exitMessageSelection();
+}
+
+function showMessageInfoForSelected() {
+    if (selectedMsgIds.length === 1) {
+        const el = document.querySelector(`.msg[data-msg-id="${selectedMsgIds[0]}"]`);
+        if (el && el._messageData) showMessageInfo(el._messageData);
+    } else {
+        alert('Info is only available for single messages');
+    }
+    exitMessageSelection();
 }
 function editLastMessage() {
   if (!activeRoomId) return;
