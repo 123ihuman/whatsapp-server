@@ -2058,6 +2058,14 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
                  <i class="fas fa-arrow-down"></i>
                  <span class="jump-badge" id="jumpBadge" style="display:none;">0</span>
              </button>
+<!-- SCHEDULED MESSAGE PREVIEW BAR -->
+<div class="reply-bar" id="scheduleBar" style="border-left-color: #f59e0b;">
+    <div class="rq-content">
+        <div class="rq-name" style="color: #f59e0b;">⏰ Scheduled</div>
+        <div class="rq-text" id="scheduleBarText">Waiting for time...</div>
+    </div>
+    <div class="rq-close" onclick="cancelSchedule()"><i class="fas fa-times"></i></div>
+</div>
         <div class="reply-bar" id="replyBar">
             <div class="rq-content">
                 <div class="rq-name" id="replyBarName"></div>
@@ -2085,6 +2093,8 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
         <i class="fas fa-camera" onclick="openCamera()" title="Camera"></i>
         <i class="fas fa-paperclip" onclick="openAttachSheet()" title="Attach" style="cursor:pointer;"></i>
         <input type="file" id="chatFileInput" accept="image/*,video/*" capture="environment" style="display:none" onchange="sendMediaFile(event)">
+<!-- HIDDEN NATIVE DATE/TIME PICKER -->
+<input type="datetime-local" id="schedulePicker" style="display:none;" onchange="handleSchedulePick(event)">
     </div>
     
     <!-- Only Send and Mic remain outside -->
@@ -4254,20 +4264,39 @@ function replyToMessage(msgId, senderName, previewText) {
 }
 
 function scheduleMessage() {
-    const timeStr = prompt("Schedule message for (HH:MM 24-hour format):", "12:00");
-    if (!timeStr) return;
-    const parts = timeStr.split(':');
-    if (parts.length !== 2) return alert("Invalid time format");
+    // Open the native mobile date/time picker
+    const picker = document.getElementById('schedulePicker');
     
+    // Set minimum time to now (can't schedule in the past)
     const now = new Date();
-    const target = new Date();
-    target.setHours(parseInt(parts[0]), parseInt(parts[1]), 0, 0);
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    picker.min = now.toISOString().slice(0,16);
     
-    if (target < now) target.setDate(target.getDate() + 1); // If time passed, schedule for tomorrow
+    picker.value = ''; // Reset previous value
+    picker.showPicker(); // Opens the native UI on mobile
+}
+
+function handleSchedulePick(event) {
+    const val = event.target.value;
+    if (!val) return;
     
-    window.scheduledTime = target;
-    alert("Message will be sent at " + timeStr);
-    sendSimMessage(); // Trigger normal send
+    const dateObj = new Date(val);
+    // Format it nicely: "Today, 14:30" or "Dec 16, 09:00 AM"
+    const options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+    const formatted = dateObj.toLocaleString('en-US', options);
+    
+    // Save to window variable so sendSimMessage can use it
+    window.scheduledTime = dateObj.toISOString();
+    
+    // Show the preview bar
+    document.getElementById('scheduleBarText').innerText = formatted;
+    document.getElementById('scheduleBar').classList.add('active');
+}
+
+function cancelSchedule() {
+    window.scheduledTime = null;
+    document.getElementById('schedulePicker').value = '';
+    document.getElementById('scheduleBar').classList.remove('active');
 }
 function cancelReply() {
     replyingTo = null;
@@ -4335,6 +4364,7 @@ function sendSimMessage() {
         expiresAt: activeDisappearingSecs > 0 ? new Date(Date.now() + activeDisappearingSecs * 1000) : null
     });
     window.scheduledTime = null;
+   document.getElementById('scheduleBar').classList.remove('active');
     // 👇 NEW: clear the box + switch Send button back to Mic
     input.value = '';
     document.getElementById('sendBtn').style.display = 'none';
