@@ -1731,6 +1731,26 @@ body.dark-mode .three-dot-menu .menu-item { color: #e9edef !important; border-co
   from{ opacity:0; transform:translateY(8px); }
   to  { opacity:1; transform:translateY(0); }
 }
+/* ===== WhatsApp bubble enforcement (fixes full-width / line look) ===== */
+.msg {
+  max-width: 80% !important;
+  width: auto !important;
+  clear: both !important;
+  border: none !important;                 /* kills the stray top/bottom lines */
+  border-radius: 8px !important;
+  box-shadow: 0 1px 1px rgba(0,0,0,0.15) !important;
+  padding: 8px 10px !important;
+  position: relative !important;
+}
+.msg-in  { float: left  !important; background:#ffffff !important; color:#111b21 !important; border-top-left-radius:0 !important; }
+.msg-out { float: right !important; background:#d9fdd3 !important; color:#111b21 !important; border-top-right-radius:0 !important; }
+.msg .msg-time { float: right !important; margin-left: 10px !important; }
+
+/* keep scheduled bubbles as dashed-outline bubbles (don't lose them) */
+.msg-scheduled {
+  border: 1px dashed #00a884 !important;
+  background: #d9fdd3 !important;
+}
 </style>
 </head>
 <body>
