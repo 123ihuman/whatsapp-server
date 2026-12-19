@@ -3652,6 +3652,7 @@ if (listContainer && !document.getElementById('selectContactSearch')) {
             <input type="text" id="selectContactSearch" placeholder="Search contacts…" oninput="filterSelectContacts()" autocomplete="off" style="border: none; background: transparent; outline: none; width: 100%; font-size: 16px;">
         </div>
     </div>`;
+    window.__selectListContainer = listContainer;   // remember the list to scope search
     listContainer.insertAdjacentHTML('beforebegin', searchBarHTML);
 }
 // --- END INJECT SEARCH BAR ---
@@ -3799,16 +3800,26 @@ async function loadSelectContacts() {
     }
 }
 
-// ===== SELECT-CONTACT SEARCH =====
+// ===== SELECT-CONTACT SEARCH (matches NAME or PHONE, like WhatsApp) =====
+let __scTimer = null;
 function filterSelectContacts() {
-    const q = document.getElementById('selectContactSearch').value.trim().toLowerCase();
-    // Find all chat items on the screen
-    document.querySelectorAll('.chat-item').forEach(row => {
-        // Only filter rows that are currently visible on the select contact screen
-        // (We check if they are inside the select contact container)
-        const txt = (row.innerText || '').toLowerCase();
-        const keep = !q || txt.includes(q) || txt.startsWith('new '); 
-        row.style.display = keep ? '' : 'none';
+    clearTimeout(__scTimer);
+    __scTimer = setTimeout(_applySelectFilter, 120);   // debounce = smooth on slow laptop
+}
+function _applySelectFilter() {
+    const input = document.getElementById('selectContactSearch');
+    const container = window.__selectListContainer;
+    if (!input || !container) return;
+    const q = input.value.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, '');               // for number search
+    container.querySelectorAll('.chat-item').forEach(row => {
+        if (!q) { row.style.display = ''; return; }     // empty query = show all
+        const name = (row.querySelector('.chat-name')?.textContent || '').toLowerCase();
+        const sub  = (row.querySelector('.chat-msg')?.textContent  || '').toLowerCase();
+        const subDigits = sub.replace(/\D/g, '');
+        const nameMatch  = name.includes(q);            // search by NAME
+        const phoneMatch = qDigits.length > 0 && subDigits.includes(qDigits); // search by NUMBER
+        row.style.display = (nameMatch || phoneMatch) ? '' : 'none';
     });
 }
 async function getPhoneContacts() {
