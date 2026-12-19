@@ -4907,8 +4907,12 @@ function handleWhatsAppSchedulePick(event) {
 }
 
 // Start the background checker
-setInterval(checkAndSendScheduledMessages, 30000); // Check every 30 seconds
-checkAndSendScheduledMessages(); // Check immediately on load
+// Start the scheduler ONLY after the app has fully loaded (prevents the
+// "currentUser before initialization" crash that froze the whole script)
+setTimeout(() => {
+    try { checkAndSendScheduledMessages(); } catch (e) { console.warn('Scheduler deferred:', e); }
+    setInterval(checkAndSendScheduledMessages, 30000);
+}, 5000);
 
 function cancelReply() {
     replyingTo = null;
