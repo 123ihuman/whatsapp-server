@@ -10,6 +10,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<!-- Offline Database Library -->
+<script src="https://unpkg.com/dexie@latest/dist/dexie.js"></script>
 <script src="https://unpkg.com/html5-qrcode"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Roboto', Arial, sans-serif; }
@@ -3189,6 +3191,13 @@ window.showConnecting = function () {
 
 // ...or "use strict"; or /* app code */ etc — your original first line continues here
 const API = location.origin;  // (example — your first line may differ)
+// ================= OFFLINE DATABASE SETUP =================
+const db = new Dexie('WhatsAppOfflineDB');
+db.version(1).stores({
+    contacts: 'roomId',       // Index by roomId for fast lookup
+    messages: '++id, roomId'  // Auto-increment ID, index by roomId
+});
+// ================= END OFFLINE DB =================
         // --- SOCKET CONNECTION (must be first!) ---
     const socket = io();
 let onlineUserIds = [];
@@ -8496,11 +8505,21 @@ async function batchChatAction(action) {
 }
 async function loadContacts() {
     let users = [];
-    try {
+        try {
         const res = await fetch('/api/users');
         users = await res.json();
         localStorage.setItem('wa_cached_users', JSON.stringify(users));
+        
+        // 👇 NEW: Save users to Offline Database
+        await db.contacts.bulkPut(users.map(u => ({ 
+            roomId: makeRoomId(getMyId(), u._id), 
+            name: u.name, 
+            avatarUrl: u.avatarUrl 
+        })));
     } catch (e) {
+        console.warn('Server offline, loading from local DB...');
+        // 👇 NEW: If server fails, load from Offline Database
+        users = await db.contacts.toArray();
         const cached = localStorage.getItem('wa_cached_users');
         if (cached) users = JSON.parse(cached);
     }
