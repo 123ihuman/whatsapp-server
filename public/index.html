@@ -2277,19 +2277,26 @@ body.dark-mode .select-search-row { background: #111b21; border-color: #222d34; 
         <div class="nav-item" onclick="switchTab('callsScreen')" id="navCalls"><i class="fas fa-phone-alt"></i><span>Calls</span></div>
     </div>
     <div class="select-contact-screen" id="selectContactScreen">
-        <div class="select-header sticky-header">
-            <i class="fas fa-arrow-left" onclick="closeSelectContact()"></i>
-            <div>Select contact<small>2821 contacts</small></div>
-            <i class="fas fa-search" style="margin-left: auto;"></i>
-            <i class="fas fa-ellipsis-v" style="margin-left: 20px;"></i>
+    <div class="select-header sticky-header">
+        <i class="fas fa-arrow-left" onclick="closeSelectContact()"></i>
+        <div>Select contact<small id="selectContactCount">2821 contacts</small></div>
+        <i class="fas fa-search" style="margin-left: auto; cursor:pointer;" onclick="document.getElementById('selectContactSearch').focus()"></i>
+        <i class="fas fa-ellipsis-v" style="margin-left: 20px;"></i>
+    </div>
+    <div class="action-items">
+        <div class="action-row" onclick="createNewGroup()"><div class="action-icon"><i class="fas fa-user-plus"></i></div><span>New group</span></div>
+        <div class="action-row" onclick="openNewContactPrompt()"><div class="action-icon"><i class="fas fa-user"></i></div><span>New contact</span></div>
+        <div class="action-row"><div class="action-icon"><i class="fas fa-users"></i></div><span>New community</span></div>
+    </div>
+    <!-- SEARCH BAR -->
+    <div class="select-search-row" style="position: sticky; top: 0; z-index: 50; background: #fff; padding: 8px 15px; border-bottom: 1px solid #f0f2f5;">
+        <div class="search-bar" style="background: #f0f2f5; border-radius: 25px; padding: 10px 15px; display: flex; align-items: center;">
+            <i class="fas fa-search" style="color: #54656f; margin-right: 15px;"></i>
+            <input type="text" id="selectContactSearch" placeholder="Search contacts…" oninput="filterSelectContacts(this.value)" autocomplete="off" style="border: none; background: transparent; outline: none; width: 100%; font-size: 16px;">
         </div>
-        <div class="action-items">
-            <div class="action-row" onclick="createNewGroup()"><div class="action-icon"><i class="fas fa-user-plus"></i></div><span>New group</span></div>
-            <div class="action-row" onclick="openNewContactPrompt()"><div class="action-icon"><i class="fas fa-user"></i></div><span>New contact</span></div>
-            <div class="action-row"><div class="action-icon"><i class="fas fa-users"></i></div><span>New community</span></div>
-        </div>
-                <div class="contact-header">Contacts on WhatsApp</div>
-<div id="selectContactList"></div>
+    </div>
+    <div class="contact-header">Contacts on WhatsApp</div>
+    <div id="selectContactList" style="flex-grow:1;overflow-y:auto;"></div>
 </div>
 <div class="chat-window" id="chatWindow">
 <!-- MESSAGE SELECTION HEADER (Hidden by default) -->
@@ -3188,74 +3195,7 @@ window.showConnecting = function () {
 };
 
 /* ===== WHATSAPP-STYLE SELECT-CONTACT SEARCH (self-locating) ===== */
-(function(){
-  let scheduled = false;
-  const schedule = () => { if (scheduled) return; scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; ensure(); }); };
 
-  function findScreen(){
-    // the screen that shows the "Select contact" header AND has contact rows
-    return [...document.querySelectorAll('.screen, [id*="select" i], [id*="contact" i]')]
-      .find(s => /Select contact/i.test(s.textContent) && s.querySelector('.chat-item'));
-  }
-
-  function ensure(){
-    const screen = findScreen();
-    if (!screen) return;                 // not open yet
-    const firstRow = screen.querySelector('.chat-item');
-    if (!firstRow) return;
-
-    // already a bar sitting at the very top? then just (re)wire & return
-    let bar = screen.querySelector('.select-search-row');
-    if (bar && bar.nextElementSibling && bar.nextElementSibling.classList.contains('chat-item')) {
-      wire(screen, bar); return;
-    }
-
-    // remove any misplaced/duplicate bars
-    screen.querySelectorAll('.select-search-row').forEach(e => e.remove());
-
-    // build the bar and insert it ABOVE the first row (top of list, under header)
-    bar = document.createElement('div');
-    bar.className = 'select-search-row';
-    bar.innerHTML =
-      '<div class="search-bar">' +
-        '<i class="fas fa-search"></i>' +
-        '<input type="text" id="selectContactSearch" placeholder="Search contacts…" autocomplete="off">' +
-      '</div>';
-    firstRow.parentElement.insertBefore(bar, firstRow);
-
-    wire(screen, bar);
-    applyFilter(screen);
-  }
-
-  function wire(screen, bar){
-    const input = bar.querySelector('#selectContactSearch');
-    input.oninput = () => applyFilter(screen);
-    // magnifier icon in the HEADER (not the one inside our bar) -> focus the input
-    screen.querySelectorAll('.fa-search').forEach(ic => {
-      if (!bar.contains(ic)) ic.onclick = () => { input.focus(); };
-    });
-  }
-
-  function applyFilter(screen){
-    const input = screen.querySelector('#selectContactSearch');
-    if (!input) return;
-    const q = input.value.trim().toLowerCase();
-    const qDigits = q.replace(/\D/g, '');
-    screen.querySelectorAll('.chat-item').forEach(row => {
-      if (!q) { row.style.display = ''; return; }
-      const name = (row.querySelector('.chat-name')?.textContent || '').toLowerCase();
-      const sub  = (row.querySelector('.chat-msg')?.textContent  || '').toLowerCase();
-      const subD = sub.replace(/\D/g, '');
-      // WhatsApp rule: match NAME or PHONE number only (never email) [[3]]
-      const keep = name.includes(q) || (qDigits.length > 0 && subD.includes(qDigits));
-      row.style.display = keep ? '' : 'none';
-    });
-  }
-
-  ensure();
-  new MutationObserver(schedule).observe(document.body, { childList:true, subtree:true });
-})();
 (function () {
   const _fetch = window.fetch.bind(window);
   window.fetch = async function (url, opts) {
@@ -3718,20 +3658,6 @@ function playSendSound() {
     function workInProgress(feature) { playClickSound(); alert(feature + " - Work in progress..."); }
 
     async function openSelectContact() {
-// --- INJECT SEARCH BAR INTO SELECT CONTACT SCREEN ---
-const listContainer = document.getElementById('selectContactList') || document.getElementById('contactList');
-if (listContainer && !document.getElementById('selectContactSearch')) {
-    const searchBarHTML = `
-    <div class="select-search-row" style="position: sticky; top: 64px; z-index: 49; background: #fff; padding: 8px 15px; border-bottom: 1px solid #f0f2f5;">
-        <div class="search-bar" style="background: #f0f2f5; border-radius: 25px; padding: 10px 15px; display: flex; align-items: center;">
-            <i class="fas fa-search" style="color: #54656f; margin-right: 15px;"></i>
-            <input type="text" id="selectContactSearch" placeholder="Search contacts…" oninput="filterSelectContacts()" autocomplete="off" style="border: none; background: transparent; outline: none; width: 100%; font-size: 16px;">
-        </div>
-    </div>`;
-    window.__selectListContainer = listContainer;   // remember the list to scope search
-    listContainer.insertAdjacentHTML('beforebegin', searchBarHTML);
-}
-// --- END INJECT SEARCH BAR ---
     playClickSound();
     document.getElementById('selectContactScreen').style.display = 'block';
     document.getElementById('mainFab').style.display = 'none';
@@ -3876,21 +3802,25 @@ async function loadSelectContacts() {
     }
 }
 
-// ===== SELECT-CONTACT SEARCH (matches NAME or PHONE, like WhatsApp) =====
-let __scTimer = null;
-function _applySelectFilter() {
-    const input = document.getElementById('selectContactSearch');
-    const container = window.__selectListContainer;
-    if (!input || !container) return;
-    const q = input.value.trim().toLowerCase();
-    const qDigits = q.replace(/\D/g, '');               // for number search
-    container.querySelectorAll('.chat-item').forEach(row => {
-        if (!q) { row.style.display = ''; return; }     // empty query = show all
-        const name = (row.querySelector('.chat-name')?.textContent || '').toLowerCase();
-        const sub  = (row.querySelector('.chat-msg')?.textContent  || '').toLowerCase();
+// ===== WHATSAPP-STYLE SEARCH FOR SELECT CONTACT =====
+function filterSelectContacts(query) {
+    const q = query.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, ''); // Extract only digits for phone search
+    
+    document.querySelectorAll('#selectContactList .contact-list-item').forEach(row => {
+        if (!q) { 
+            row.style.display = ''; 
+            return; 
+        }
+        
+        const name = (row.querySelector('.name')?.textContent || '').toLowerCase();
+        const sub = (row.querySelector('.status')?.textContent || '').toLowerCase();
         const subDigits = sub.replace(/\D/g, '');
-        const nameMatch  = name.includes(q);            // search by NAME
-        const phoneMatch = qDigits.length > 0 && subDigits.includes(qDigits); // search by NUMBER
+        
+        // WhatsApp rule: match NAME or PHONE only (never email)
+        const nameMatch = name.includes(q);
+        const phoneMatch = qDigits.length > 0 && subDigits.includes(qDigits);
+        
         row.style.display = (nameMatch || phoneMatch) ? '' : 'none';
     });
 }
