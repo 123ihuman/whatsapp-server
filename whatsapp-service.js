@@ -2,18 +2,29 @@ const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = requi
 const { Boom } = require('@hapi/boom');
 const qrcode = require('qrcode-terminal');
 const EventEmitter = require('events');
+const fs = require('fs');
+const path = require('path');
+
 const baileysEmitter = new EventEmitter();
 
 let sock = null;
 let isReady = false;
 
-async function connectToWhatsApp() {
-    const { state, saveCreds } = await useMultiFileAuthState('baileys_auth_info');
+// Use a persistent folder that survives Render restarts
+const AUTH_DIR = path.join(__dirname, 'baileys_auth_persistent');
 
-        sock = makeWASocket({
+// Create the folder if it doesn't exist
+if (!fs.existsSync(AUTH_DIR)) {
+    fs.mkdirSync(AUTH_DIR, { recursive: true });
+}
+
+async function connectToWhatsApp() {
+    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+
+    sock = makeWASocket({
         auth: state,
         browser: ['Ubuntu', 'Chrome', '20.0.04'],
-        syncFullHistory: true // 👈 THIS IS THE MAGIC LINE
+        syncFullHistory: true
     });
 
     sock.ev.on('connection.update', (update) => {
@@ -23,6 +34,7 @@ async function connectToWhatsApp() {
             console.log('\n📱 SCAN THIS QR WITH WHATSAPP ON YOUR PHONE:\n');
             qrcode.generate(qr, { small: true });
             console.log('\nWhatsApp → Settings → Linked Devices → Link a Device\n');
+            console.log('⚠️  QR CODE IS ALSO IN RENDER LOGS: https://dashboard.render.com\n');
         }
 
         if (connection === 'close') {
@@ -59,11 +71,11 @@ async function connectToWhatsApp() {
     sock.ev.on('messages.update', (updates) => {
         for (let update of updates) {
             if (update.update.message === null) {
-                // This means the message was deleted!
                 baileysEmitter.emit('msg-revoked', update.key);
             }
         }
     });
+
     // Listen for real WhatsApp contacts
     sock.ev.on('contacts.upsert', (contacts) => {
         console.log(`📇 Received ${contacts.length} contacts from WhatsApp!`);
@@ -73,6 +85,7 @@ async function connectToWhatsApp() {
     sock.ev.on('contacts.update', (updates) => {
         baileysEmitter.emit('contacts.update', updates);
     });
+
     // Listen for Real WhatsApp Statuses
     sock.ev.on('messages.upsert', async (m) => {
         const msg = m.messages[0];
@@ -81,12 +94,13 @@ async function connectToWhatsApp() {
             baileysEmitter.emit('waStatus', msg);
         }
     });
+
     sock.ev.on('creds.update', saveCreds);
 }
+
 async function reactToStatus(statusKey, emoji) {
     if (!sock || !isReady) return { ok: false, error: 'WhatsApp not connected' };
     try {
-        // The JID for all status updates is always 'status@broadcast'
         await sock.sendMessage('status@broadcast', {
             react: {
                 text: emoji,

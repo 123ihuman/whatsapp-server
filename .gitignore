@@ -1,4 +1,3 @@
 node_modules/
 public/uploads/
-.envbaileys_auth_info/
-.env 
+.env
