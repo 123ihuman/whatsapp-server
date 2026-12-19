@@ -1,28 +1,40 @@
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, DisconnectReason } = require('@whiskeysockets/baileys');
 const { Boom } = require('@hapi/boom');
-const qrcode = require('qrcode-terminal');
 const EventEmitter = require('events');
-const fs = require('fs');
-const path = require('path');
-
+const mongoose = require('mongoose');
 const baileysEmitter = new EventEmitter();
 
 let sock = null;
 let isReady = false;
+let lastQr = null;          // 👈 latest QR string for the app
+let started = false;
 
-// Use a persistent folder that survives Render restarts
-const AUTH_DIR = path.join(__dirname, 'baileys_auth_persistent');
+// ---- Mongo-backed auth store (survives every restart) ----
+const authSchema = new mongoose.Schema({
+    key:   { type: String, unique: true },
+    value: { type: mongoose.Schema.Types.Mixed }
+});
+const BaileysAuth = mongoose.model('BaileysAuth', authSchema);
 
-// Create the folder if it doesn't exist
-if (!fs.existsSync(AUTH_DIR)) {
-    fs.mkdirSync(AUTH_DIR, { recursive: true });
-}
+const mongoAuthState = {
+    creds: {
+        get:    async () => { const d = await BaileysAuth.findOne({ key: 'creds' }); return d ? d.value : null; },
+        set:    async (v) => { await BaileysAuth.updateOne({ key: 'creds' }, { value: v }, { upsert: true }); },
+        remove: async () => { await BaileysAuth.deleteOne({ key: 'creds' }); }
+    },
+    keys: {
+        get:    async () => {
+            const docs = await BaileysAuth.find({ key: /^app-state-session/ });
+            const out = {}; docs.forEach(d => out[d.key] = d.value); return out;
+        },
+        set:    async (v) => { for (const k in v) await BaileysAuth.updateOne({ key: k }, { value: v[k] }, { upsert: true }); },
+        remove: async (k) => { await BaileysAuth.deleteOne({ key: k }); }
+    }
+};
 
 async function connectToWhatsApp() {
-    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-
     sock = makeWASocket({
-        auth: state,
+        auth: mongoAuthState,
         browser: ['Ubuntu', 'Chrome', '20.0.04'],
         syncFullHistory: true
     });
@@ -30,103 +42,55 @@ async function connectToWhatsApp() {
     sock.ev.on('connection.update', (update) => {
         const { connection, lastDisconnect, qr } = update;
 
-        if (qr) {
-            console.log('\n📱 SCAN THIS QR WITH WHATSAPP ON YOUR PHONE:\n');
-            qrcode.generate(qr, { small: true });
-            console.log('\nWhatsApp → Settings → Linked Devices → Link a Device\n');
-            console.log('⚠️  QR CODE IS ALSO IN RENDER LOGS: https://dashboard.render.com\n');
-        }
+        if (qr) { lastQr = qr; baileysEmitter.emit('qr', qr); }   // 👈 publish QR to app
+        if (connection === 'open') { isReady = true; lastQr = null; console.log('✅ Baileys connected (Mongo session)'); }
 
         if (connection === 'close') {
             isReady = false;
-            const code = (lastDisconnect.error instanceof Boom)?.output?.statusCode;
+            const code = (lastDisconnect?.error instanceof Boom) ? lastDisconnect.error.output?.statusCode : undefined;
             const shouldReconnect = code !== DisconnectReason.loggedOut;
-            console.log('Baileys closed. Reason code:', code, '— reconnect?', shouldReconnect);
-            if (shouldReconnect) connectToWhatsApp();
-        } else if (connection === 'open') {
-            isReady = true;
-            console.log('✅ Baileys WhatsApp connected\n');
+            console.log('Baileys closed. code:', code, 'reconnect?', shouldReconnect);
+            if (shouldReconnect) setTimeout(connectToWhatsApp, 3000);
+            else { lastQr = null; baileysEmitter.emit('loggedout'); }
         }
     });
 
-    // 1. Sync Full Chat History (Messages)
-    sock.ev.on('messaging-history.set', ({ chats, messages, contacts }) => {
-        console.log(`📥 Received ${messages.length} historical messages from WhatsApp!`);
-        baileysEmitter.emit('sync-history', { messages });
+    sock.ev.on('creds.update', async () => {
+        // Baileys calls auth.creds.set / keys.set internally; nothing extra needed.
     });
 
-    // 2. Sync Real Groups
-    sock.ev.on('groups.upsert', (groups) => {
-        console.log(`👥 Received ${groups.length} groups from WhatsApp!`);
-        baileysEmitter.emit('sync-groups', groups);
-    });
-
-    // 3. Sync Real Call Logs
-    sock.ev.on('call', (calls) => {
-        console.log(`📞 Received real WhatsApp call logs!`);
-        baileysEmitter.emit('sync-calls', calls);
-    });
-
-    // 4. Listen for Anti-Delete (Message Revokes)
+    // ---- your existing sync handlers (unchanged) ----
+    sock.ev.on('messaging-history.set', ({ messages }) => baileysEmitter.emit('sync-history', { messages }));
+    sock.ev.on('groups.upsert',   (g) => baileysEmitter.emit('sync-groups', g));
+    sock.ev.on('call',           (c) => baileysEmitter.emit('sync-calls', c));
+    sock.ev.on('contacts.upsert', (c) => baileysEmitter.emit('contacts.upsert', c));
+    sock.ev.on('contacts.update', (u) => baileysEmitter.emit('contacts.update', u));
     sock.ev.on('messages.update', (updates) => {
-        for (let update of updates) {
-            if (update.update.message === null) {
-                baileysEmitter.emit('msg-revoked', update.key);
-            }
-        }
+        for (let u of updates) if (u.update.message === null) baileysEmitter.emit('msg-revoked', u.key);
     });
-
-    // Listen for real WhatsApp contacts
-    sock.ev.on('contacts.upsert', (contacts) => {
-        console.log(`📇 Received ${contacts.length} contacts from WhatsApp!`);
-        baileysEmitter.emit('contacts.upsert', contacts);
-    });
-
-    sock.ev.on('contacts.update', (updates) => {
-        baileysEmitter.emit('contacts.update', updates);
-    });
-
-    // Listen for Real WhatsApp Statuses
-    sock.ev.on('messages.upsert', async (m) => {
+    sock.ev.on('messages.upsert', (m) => {
         const msg = m.messages[0];
-        if (msg.key.remoteJid === 'status@broadcast' && !msg.key.fromMe) {
-            console.log('📸 Received Real WhatsApp Status from:', msg.pushName || msg.key.participant);
-            baileysEmitter.emit('waStatus', msg);
-        }
+        if (msg.key.remoteJid === 'status@broadcast' && !msg.key.fromMe) baileysEmitter.emit('waStatus', msg);
     });
-
-    sock.ev.on('creds.update', saveCreds);
-}
-
-async function reactToStatus(statusKey, emoji) {
-    if (!sock || !isReady) return { ok: false, error: 'WhatsApp not connected' };
-    try {
-        await sock.sendMessage('status@broadcast', {
-            react: {
-                text: emoji,
-                key: statusKey
-            }
-        });
-        return { ok: true };
-    } catch (e) {
-        return { ok: false, error: e.message };
-    }
 }
 
 async function sendWhatsAppMessage(phone, text) {
     if (!sock || !isReady) return { ok: false, error: 'WhatsApp not connected' };
     try {
-        const cleaned = String(phone).replace(/\D/g, '');
-        const jid = cleaned + '@s.whatsapp.net';
+        const jid = String(phone).replace(/\D/g, '') + '@s.whatsapp.net';
         await sock.sendMessage(jid, { text });
         return { ok: true };
-    } catch (e) {
-        return { ok: false, error: e.message };
-    }
+    } catch (e) { return { ok: false, error: e.message }; }
 }
-
+async function reactToStatus(statusKey, emoji) {
+    if (!sock || !isReady) return { ok: false, error: 'WhatsApp not connected' };
+    try { await sock.sendMessage('status@broadcast', { react: { text: emoji, key: statusKey } }); return { ok: true }; }
+    catch (e) { return { ok: false, error: e.message }; }
+}
 function isWhatsAppReady() { return isReady; }
+function getBaileysQr()    { return lastQr; }
 
-connectToWhatsApp();
+// 👇 only start AFTER Mongo is connected (called from server.js)
+function startBaileys() { if (started) return; started = true; connectToWhatsApp(); }
 
-module.exports = { sendWhatsAppMessage, reactToStatus, isWhatsAppReady, baileysEmitter };
+module.exports = { startBaileys, sendWhatsAppMessage, reactToStatus, isWhatsAppReady, getBaileysQr, baileysEmitter };

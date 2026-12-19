@@ -20,7 +20,7 @@ try {
     console.warn('⚠️ Firebase Admin init failed:', e.message);
 }
 const nodemailer = require('nodemailer');
-const { sendWhatsAppMessage, reactToStatus, isWhatsAppReady, baileysEmitter } = require('./whatsapp-service');
+const { sendWhatsAppMessage, reactToStatus, isWhatsAppReady, getBaileysQr, baileysEmitter, startBaileys } = require('./whatsapp-service');
 // Gmail SMTP transporter — uses App Password (not your Gmail password)
 const mailer = nodemailer.createTransport({
     host: 'smtp.gmail.com',
@@ -73,7 +73,7 @@ mongoose.connect(MONGO_URI, {
     socketTimeoutMS: 45000,
     maxPoolSize: 10
 })
-    .then(() => { mongoReady = true; console.log('Connected to MongoDB Atlas'); })
+    .then(() => { mongoReady = true; console.log('Connected to MongoDB Atlas'); startBaileys(); })
     .catch(err => console.error('MongoDB error:', err.message));
 
 // Gate every API request until Mongo is ready
@@ -933,6 +933,9 @@ app.post('/api/send-whatsapp', async (req, res) => {
 
 app.get('/api/whatsapp-status', (req, res) => {
     res.json({ ready: isWhatsAppReady() });
+});
+app.get('/api/whatsapp-qr', (req, res) => {
+    res.json({ ready: isWhatsAppReady(), qr: getBaileysQr() });
 });
 
 // Fetch Real WhatsApp Contacts

@@ -2794,6 +2794,7 @@ body.dark-mode .select-search-row { background: #111b21; border-color: #222d34; 
                 <div id="qrcode" style="margin:20px auto;display:inline-block;"></div>
             </div>
             <button class="settings-cta" onclick="showQrForLinking()">Generate QR code</button>
+           <button onclick="openBaileysQr()" style="margin-top:8px;">Link real WhatsApp (Baileys)</button>
             <button class="settings-cta" onclick="openQrScanner()" style="background:#54656f;">Scan QR code (mobile)</button>
             <div style="text-align:center;color:#667781;font-size:12px;padding:20px;">
                 <i class="fas fa-lock"></i> Your personal messages are end-to-end encrypted on all your devices.
@@ -3238,6 +3239,36 @@ socket.on('connect', () => {
         console.log('🔄 Rejoined room:', activeRoomId);
     }
 });
+// ===== BAILEYS (real WhatsApp) QR viewer =====
+function openBaileysQr() {
+    let m = document.getElementById('_baileysQrModal');
+    if (!m) {
+        m = document.createElement('div');
+        m.id = '_baileysQrModal';
+        m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:99999;display:flex;align-items:center;justify-content:center;';
+        m.innerHTML =
+            '<div style="background:#fff;border-radius:16px;padding:24px;max-width:340px;text-align:center;color:#111b21;">' +
+            '<h3 style="margin:0 0 6px;">Link WhatsApp</h3>' +
+            '<p id="_bqStatus" style="font-size:13px;color:#667781;margin:0 0 14px;">Loading QR…</p>' +
+            '<div id="_bqBox" style="display:flex;justify-content:center;"></div>' +
+            '<p style="font-size:12px;color:#8696a0;margin-top:14px;">WhatsApp → Settings → Linked devices → Link a device</p>' +
+            '<button onclick="document.getElementById(\'_baileysQrModal\').remove()" style="margin-top:14px;background:#e74c3c;color:#fff;border:none;padding:10px 18px;border-radius:8px;cursor:pointer;">Close</button>' +
+            '</div>';
+        document.body.appendChild(m);
+    }
+    const box = document.getElementById('_bqBox');
+    const st  = document.getElementById('_bqStatus');
+    box.innerHTML = '';
+    const poll = setInterval(async () => {
+        try {
+            const r = await fetch('/api/whatsapp-qr'); const d = await r.json();
+            if (d.ready) { st.innerText = '✅ WhatsApp connected! You can close this.'; box.innerHTML = '<i class="fas fa-check-circle" style="font-size:60px;color:#00a884;"></i>'; clearInterval(poll); return; }
+            if (d.qr) { box.innerHTML = ''; new QRCode(box, { text: d.qr, width: 220, height: 220 }); st.innerText = 'Scan with your phone'; }
+        } catch (e) {}
+    }, 2000);
+    m._poll = poll;
+    m.addEventListener('remove', () => clearInterval(poll));
+}
 async function showQrForLinking() {
     // Clear any old QR code
     document.getElementById('qrcode').innerHTML = '';
