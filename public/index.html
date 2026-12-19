@@ -1955,6 +1955,13 @@ body.dark-mode .archived-folder .af-icon { background: #025144; color: #25d366; 
 body.dark-mode .sticky-header,
 body.dark-mode .select-search-row { background: #111b21; }
 body.dark-mode .select-search-row { border-color: #222d34; }
+/* select-contact: frozen header + search bar at top */
+.select-search-row {
+    position: sticky; top: 0; z-index: 50; background: #fff;
+    padding: 8px 15px; border-bottom: 1px solid #f0f2f5;
+}
+.select-search-row .search-bar { margin: 0; }
+body.dark-mode .select-search-row { background: #111b21; border-color: #222d34; }
 </style>
 </head>
 <body>
@@ -3180,6 +3187,75 @@ window.showConnecting = function () {
   t._h = setTimeout(function(){ t.style.display = 'none'; }, 4000);
 };
 
+/* ===== WHATSAPP-STYLE SELECT-CONTACT SEARCH (self-locating) ===== */
+(function(){
+  let scheduled = false;
+  const schedule = () => { if (scheduled) return; scheduled = true;
+    requestAnimationFrame(() => { scheduled = false; ensure(); }); };
+
+  function findScreen(){
+    // the screen that shows the "Select contact" header AND has contact rows
+    return [...document.querySelectorAll('.screen, [id*="select" i], [id*="contact" i]')]
+      .find(s => /Select contact/i.test(s.textContent) && s.querySelector('.chat-item'));
+  }
+
+  function ensure(){
+    const screen = findScreen();
+    if (!screen) return;                 // not open yet
+    const firstRow = screen.querySelector('.chat-item');
+    if (!firstRow) return;
+
+    // already a bar sitting at the very top? then just (re)wire & return
+    let bar = screen.querySelector('.select-search-row');
+    if (bar && bar.nextElementSibling && bar.nextElementSibling.classList.contains('chat-item')) {
+      wire(screen, bar); return;
+    }
+
+    // remove any misplaced/duplicate bars
+    screen.querySelectorAll('.select-search-row').forEach(e => e.remove());
+
+    // build the bar and insert it ABOVE the first row (top of list, under header)
+    bar = document.createElement('div');
+    bar.className = 'select-search-row';
+    bar.innerHTML =
+      '<div class="search-bar">' +
+        '<i class="fas fa-search"></i>' +
+        '<input type="text" id="selectContactSearch" placeholder="Search contacts…" autocomplete="off">' +
+      '</div>';
+    firstRow.parentElement.insertBefore(bar, firstRow);
+
+    wire(screen, bar);
+    applyFilter(screen);
+  }
+
+  function wire(screen, bar){
+    const input = bar.querySelector('#selectContactSearch');
+    input.oninput = () => applyFilter(screen);
+    // magnifier icon in the HEADER (not the one inside our bar) -> focus the input
+    screen.querySelectorAll('.fa-search').forEach(ic => {
+      if (!bar.contains(ic)) ic.onclick = () => { input.focus(); };
+    });
+  }
+
+  function applyFilter(screen){
+    const input = screen.querySelector('#selectContactSearch');
+    if (!input) return;
+    const q = input.value.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, '');
+    screen.querySelectorAll('.chat-item').forEach(row => {
+      if (!q) { row.style.display = ''; return; }
+      const name = (row.querySelector('.chat-name')?.textContent || '').toLowerCase();
+      const sub  = (row.querySelector('.chat-msg')?.textContent  || '').toLowerCase();
+      const subD = sub.replace(/\D/g, '');
+      // WhatsApp rule: match NAME or PHONE number only (never email) [[3]]
+      const keep = name.includes(q) || (qDigits.length > 0 && subD.includes(qDigits));
+      row.style.display = keep ? '' : 'none';
+    });
+  }
+
+  ensure();
+  new MutationObserver(schedule).observe(document.body, { childList:true, subtree:true });
+})();
 (function () {
   const _fetch = window.fetch.bind(window);
   window.fetch = async function (url, opts) {
@@ -3802,10 +3878,6 @@ async function loadSelectContacts() {
 
 // ===== SELECT-CONTACT SEARCH (matches NAME or PHONE, like WhatsApp) =====
 let __scTimer = null;
-function filterSelectContacts() {
-    clearTimeout(__scTimer);
-    __scTimer = setTimeout(_applySelectFilter, 120);   // debounce = smooth on slow laptop
-}
 function _applySelectFilter() {
     const input = document.getElementById('selectContactSearch');
     const container = window.__selectListContainer;
