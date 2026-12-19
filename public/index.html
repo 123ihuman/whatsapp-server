@@ -4966,7 +4966,7 @@ function sendSimMessage() {
     }
     if (!text || !activeRoomId) return;
     playSendSound();
-    socket.emit('sendMessage', {
+        socket.emit('sendMessage', {
         roomId: activeRoomId,
         sender: getMyId(),
         senderName: getMyName(),
@@ -4975,6 +4975,17 @@ function sendSimMessage() {
         scheduledAt: window.scheduledTime || null,
         expiresAt: activeDisappearingSecs > 0 ? new Date(Date.now() + activeDisappearingSecs * 1000) : null
     });
+
+    // 👇 NEW: Save outgoing message to local database for offline reading
+    db.messages.add({
+        roomId: activeRoomId,
+        sender: getMyId(),
+        senderName: getMyName(),
+        text: text,
+        mediaUrl: '',
+        mediaType: '',
+        timestamp: Date.now()
+    }).catch(err => console.warn('DB save error:', err));
    document.getElementById('scheduleBar').classList.remove('active');
     // 👇 NEW: clear the box + switch Send button back to Mic
     input.value = '';
@@ -8331,6 +8342,18 @@ socket.on('disappearingUpdated', (d) => { if (d.roomId === activeRoomId) { activ
 socket.on('newMessage', (msg) => {
     if (msg.roomId !== activeRoomId) return;
     renderMessage(msg);
+
+    // 👇 NEW: Save incoming message to local database for offline reading
+    db.messages.add({
+        roomId: msg.roomId,
+        sender: msg.sender,
+        senderName: msg.senderName,
+        text: msg.text,
+        mediaUrl: msg.mediaUrl || '',
+        mediaType: msg.mediaType || '',
+        timestamp: msg.timestamp || Date.now()
+    }).catch(err => console.warn('DB save error:', err));
+
     if (msg.sender !== getMyId()) {
         playReceiveSound();
         showNotification(msg.senderName || 'New message', msg.text || '(media)', msg);
