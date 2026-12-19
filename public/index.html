@@ -4865,52 +4865,54 @@ function updateScheduleUI() {
 }
 
 // The Background Checker (Runs every 30 seconds + on load)
-// The Background Checker (Runs every 30 seconds + on load)
-function checkAndSendScheduledMessages() {
+const __waSending = new Set(); // guard against duplicate in-flight sends
+async function checkAndSendScheduledMessages() {
     let scheduledList = JSON.parse(localStorage.getItem('wa_scheduled_messages') || '[]');
     if (scheduledList.length === 0) return;
-    
-    scheduledList.sort((a,b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+    scheduledList.sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
     const now = new Date();
     let changed = false;
-    
-    scheduledList = scheduledList.filter(msg => {
-        const sendTime = new Date(msg.scheduledAt);
-        if (now >= sendTime) {
-            console.log('⏰ Auto-sending scheduled message:', msg.text);
-            
-            // 👇 NEW: Check if it's a WhatsApp message
-            if (msg.type === 'whatsapp') {
-                fetch('/api/send-whatsapp', {
+
+    for (const msg of scheduledList) {
+        if (now < new Date(msg.scheduledAt)) continue;   // not due yet
+        if (__waSending.has(msg.createdAt)) continue;     // already being sent
+
+        if (msg.type === 'whatsapp') {
+            __waSending.add(msg.createdAt);
+            try {
+                const r = await fetch('/api/send-whatsapp', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ phone: msg.phone, text: msg.text })
-                })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success) console.log('✅ WhatsApp scheduled message sent!');
-                    else alert('Failed to send WhatsApp message: ' + (data.error || 'Unknown error'));
-                })
-                .catch(e => alert('Network error sending WhatsApp message'));
-            } 
-            // 👇 OLD: Normal app message
-            else {
-                socket.emit('sendMessage', {
-                    roomId: msg.roomId,
-                    sender: getMyId(),
-                    senderName: getMyName(),
-                    text: msg.text
                 });
+                const data = await r.json();
+                if (data && data.success) {
+                    console.log('✅ WhatsApp scheduled message sent');
+                    msg._done = true;   // remove ONLY on success
+                    changed = true;
+                } else {
+                    console.warn('⏳ WhatsApp not ready, will retry:', data && data.error);
+                    // keep in list → retried on next 30s tick
+                }
+            } catch (e) {
+                console.warn('⏳ WhatsApp send network error, will retry:', e);
+            } finally {
+                __waSending.delete(msg.createdAt);
             }
+        } else {
+            // normal in-app message
+            socket.emit('sendMessage', {
+                roomId: msg.roomId, sender: getMyId(), senderName: getMyName(), text: msg.text
+            });
+            msg._done = true;
             changed = true;
-            return false; // Remove from list
         }
-        return true; // Keep in list
-    });
-    
+    }
+
     if (changed) {
+        scheduledList = scheduledList.filter(m => !m._done);
         localStorage.setItem('wa_scheduled_messages', JSON.stringify(scheduledList));
-        updateScheduleUI(); 
+        updateScheduleUI();
     }
 }
 /* ================= WHATSAPP SCHEDULER ================= */
