@@ -1937,12 +1937,7 @@ body.dark-mode .archived-folder .af-icon { background: #025144; color: #25d366; 
 /* pinned header shown only when pinned exist */
 .pinned-chats { display: none; }
 .pinned-chats.has-pinned { display: block; }
-/* archived screen */
-.archived-screen {
-    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-    background: #fff; z-index: 3100; display: none; flex-direction: column;
 }
-.archived-screen.active { display: flex; }
 /* ===== SELECT-CONTACT: frozen header + working search ===== */
 .sticky-header {
     position: sticky; top: 0; z-index: 50; background: #fff;
@@ -1962,6 +1957,52 @@ body.dark-mode .select-search-row { border-color: #222d34; }
 }
 .select-search-row .search-bar { margin: 0; }
 body.dark-mode .select-search-row { background: #111b21; border-color: #222d34; }
+/* ===== ARCHIVED SCREEN ===== */
+.archived-screen {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: #fff;
+    z-index: 3100;
+    display: none;
+    flex-direction: column;
+}
+.archived-screen.active { display: flex; }
+.archived-screen .select-header {
+    display: flex;
+    align-items: center;
+    padding: 15px;
+    border-bottom: 1px solid #f0f2f5;
+    background: #fff;
+}
+.archived-screen .select-header i {
+    font-size: 22px;
+    cursor: pointer;
+    margin-right: 20px;
+}
+.archived-screen .select-header div {
+    font-size: 20px;
+    font-weight: 600;
+    color: #111b21;
+}
+#archivedScreenList {
+    flex-grow: 1;
+    overflow-y: auto;
+}
+#archivedScreenList .chat-item {
+    display: flex;
+    align-items: center;
+    padding: 12px 15px;
+    cursor: pointer;
+    border-bottom: 1px solid #f0f2f5;
+}
+#archivedScreenList .chat-item:active {
+    background: #f5f6f6;
+}
+body.dark-mode .archived-screen { background: #111b21; }
+body.dark-mode .archived-screen .select-header { background: #111b21; border-color: #222d34; }
+body.dark-mode .archived-screen .select-header div { color: #e9edef; }
+body.dark-mode #archivedScreenList .chat-item { border-color: #222d34; }
+body.dark-mode #archivedScreenList .chat-item:active { background: #2a3942; }
 </style>
 </head>
 <body>
@@ -2062,6 +2103,9 @@ body.dark-mode .select-search-row { background: #111b21; border-color: #222d34; 
 <div class="menu-item" id="lockChatMenuItem" onclick="closeChatMenu();toggleChatLock()">Lock chat</div>
 <div class="menu-item" onclick="closeChatMenu();clearChat()">Clear chat</div>
 <div class="menu-item" onclick="closeChatMenu();deleteChat()">Delete chat</div>
+<div class="menu-item" id="archiveMenuItem" onclick="toggleArchiveChat()">
+    <i class="fas fa-box-archive"></i> <span id="archiveMenuText">Archive chat</span>
+</div>
 </div>
 <div class="new-group-screen" id="newGroupScreen">
     <div class="ng-topbar">
@@ -4651,20 +4695,28 @@ function editLastMessage() {
   fetch('/api/messages/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ msgId: m._id, userId: getMyId(), text: newText }) });
 }
 let pendingForwardMsg = null;
+let selectedForwardChats = []; // Array of { roomId, name }
 
 function forwardMessage(m) {
     pendingForwardMsg = m;
+    selectedForwardChats = []; // Reset selection each time
     document.getElementById('forwardPicker').classList.add('active');
-    
-    // Load contacts and groups into the picker
+
     const list = document.getElementById('forwardPickerList');
     list.innerHTML = '<div class="wa-picker-empty">Loading...</div>';
-    
+
+    // Instruction header
+    const info = document.createElement('div');
+    info.style.cssText = 'padding:12px 16px;background:#f0f2f5;font-size:13px;color:#667781;border-bottom:1px solid #e0e0e0;';
+    info.innerHTML = '<i class="fas fa-info-circle"></i> Tap chats to select. Forward to as many as you want.';
+    list.appendChild(info);
+
     Promise.all([
         fetch('/api/users').then(r => r.json()),
         fetch('/api/groups/' + getMyId()).then(r => r.json())
     ]).then(([users, groups]) => {
         list.innerHTML = '';
+        list.appendChild(info);
         let hasItems = false;
 
         // 1. Add Groups
@@ -4673,17 +4725,22 @@ function forwardMessage(m) {
             h.className = 'wa-picker-section';
             h.innerText = 'Groups';
             list.appendChild(h);
-            
+
             groups.forEach(g => {
                 const el = document.createElement('div');
                 el.className = 'wa-contact';
+                el.dataset.roomId = g.groupId;
+                el.dataset.name = g.name;
                 el.innerHTML = `
                     <div class="wa-av" style="background:#00a884;">G</div>
                     <div class="wa-info">
                         <div class="wa-name">${g.name}</div>
                         <div class="wa-num">${g.members.length} members</div>
+                    </div>
+                    <div class="forward-checkbox" style="width:24px;height:24px;border:2px solid #00a884;border-radius:50%;margin-left:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                        <i class="fas fa-check" style="color:#fff;font-size:14px;display:none;"></i>
                     </div>`;
-                el.onclick = () => executeForward(g.groupId);
+                el.onclick = () => toggleForwardChat(el, g.groupId, g.name);
                 list.appendChild(el);
                 hasItems = true;
             });
@@ -4696,17 +4753,23 @@ function forwardMessage(m) {
             h.className = 'wa-picker-section';
             h.innerText = 'Contacts';
             list.appendChild(h);
-            
+
             others.forEach(u => {
+                const roomId = makeRoomId(getMyId(), u._id);
                 const el = document.createElement('div');
                 el.className = 'wa-contact';
+                el.dataset.roomId = roomId;
+                el.dataset.name = u.name;
                 el.innerHTML = `
                     <div class="wa-av">${u.avatarUrl ? '<img src="'+u.avatarUrl+'">' : u.name.charAt(0).toUpperCase()}</div>
                     <div class="wa-info">
                         <div class="wa-name">${u.name}</div>
                         <div class="wa-num">${u.identifier}</div>
+                    </div>
+                    <div class="forward-checkbox" style="width:24px;height:24px;border:2px solid #00a884;border-radius:50%;margin-left:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                        <i class="fas fa-check" style="color:#fff;font-size:14px;display:none;"></i>
                     </div>`;
-                el.onclick = () => executeForward(makeRoomId(getMyId(), u._id));
+                el.onclick = () => toggleForwardChat(el, roomId, u.name);
                 list.appendChild(el);
                 hasItems = true;
             });
@@ -4715,37 +4778,90 @@ function forwardMessage(m) {
         if (!hasItems) {
             list.innerHTML = '<div class="wa-picker-empty">No chats available</div>';
         }
+
+        // 3. Bottom action bar with Forward button
+        const bar = document.createElement('div');
+        bar.style.cssText = 'position:sticky;bottom:0;background:#fff;padding:12px 16px;border-top:1px solid #e0e0e0;display:flex;justify-content:flex-end;gap:10px;';
+        bar.innerHTML = `
+            <button onclick="closeForwardPicker()" style="background:#8696a0;color:#fff;border:none;padding:10px 20px;border-radius:20px;cursor:pointer;">Cancel</button>
+            <button id="executeMultiForwardBtn" onclick="executeMultiForward()" style="background:#00a884;color:#fff;border:none;padding:10px 20px;border-radius:20px;cursor:pointer;" disabled>Forward (0)</button>`;
+        list.appendChild(bar);
     });
+}
+
+function toggleForwardChat(el, roomId, name) {
+    const checkbox = el.querySelector('.forward-checkbox');
+    const checkIcon = checkbox.querySelector('i');
+    const idx = selectedForwardChats.findIndex(c => c.roomId === roomId);
+
+    if (idx >= 0) {
+        // Deselect
+        selectedForwardChats.splice(idx, 1);
+        checkbox.style.background = '#fff';
+        checkIcon.style.display = 'none';
+    } else {
+        // Select
+        selectedForwardChats.push({ roomId, name });
+        checkbox.style.background = '#00a884';
+        checkIcon.style.display = 'block';
+    }
+
+    // Update button counter
+    const btn = document.getElementById('executeMultiForwardBtn');
+    if (btn) {
+        btn.innerText = 'Forward (' + selectedForwardChats.length + ')';
+        btn.disabled = selectedForwardChats.length === 0;
+    }
 }
 
 function closeForwardPicker() {
     document.getElementById('forwardPicker').classList.remove('active');
     pendingForwardMsg = null;
+    selectedForwardChats = [];
 }
 
-async function executeForward(targetRoomId) {
-    if (!pendingForwardMsg) return;
+async function executeMultiForward() {
+    if (!pendingForwardMsg || selectedForwardChats.length === 0) return;
+
     const m = pendingForwardMsg;
+    const total = selectedForwardChats.length;
+    let successCount = 0;
+    let failCount = 0;
+
+    // Disable button while sending
+    const btn = document.getElementById('executeMultiForwardBtn');
+    if (btn) { btn.disabled = true; btn.innerText = 'Sending...'; }
+
+    // Send to each selected chat one by one
+    for (const chat of selectedForwardChats) {
+        try {
+            const res = await fetch('/api/messages/forward', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    msgId: m._id,
+                    targetRoomId: chat.roomId,
+                    userId: getMyId(),
+                    senderName: getMyName()
+                })
+            });
+            if (res.ok) successCount++;
+            else failCount++;
+        } catch (e) {
+            failCount++;
+            console.warn('Failed to forward to', chat.name, e);
+        }
+    }
+
     closeForwardPicker();
 
-    try {
-        await fetch('/api/messages/forward', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                msgId: m._id,
-                targetRoomId: targetRoomId,
-                userId: getMyId(),
-                senderName: getMyName()
-            })
-        });
+    if (successCount > 0) {
         playSendSound();
-        alert('Forwarded successfully');
-    } catch (e) {
-        alert('Failed to forward');
+        alert('✅ Forwarded to ' + successCount + ' chat(s)' + (failCount > 0 ? ' (failed: ' + failCount + ')' : ''));
+    } else {
+        alert('❌ Failed to forward');
     }
 }
-
 function replyToMessage(msgId, senderName, previewText) {
     replyingTo = { msgId, senderName, text: previewText };
     document.getElementById('replyBarName').innerText = senderName;
@@ -8278,7 +8394,7 @@ function requestNotificationPermission() {
   if (!('Notification' in window)) return;
   if (Notification.permission === 'default') Notification.requestPermission();
 }
-function toggleChatMenu(e){e.stopPropagation();const m=document.getElementById('chatMenu');document.querySelectorAll('.chat-menu').forEach(x=>x.classList.remove('active'));const r=document.getElementById('threeDotMenu');if(r)r.style.display='none';m.classList.toggle('active');updateChatMenuItemLabels();updateChatMenuItemLabelsWithLock();}
+function toggleChatMenu(e){e.stopPropagation();const m=document.getElementById('chatMenu');document.querySelectorAll('.chat-menu').forEach(x=>x.classList.remove('active'));const r=document.getElementById('threeDotMenu');if(r)r.style.display='none';m.classList.toggle('active');updateChatMenuItemLabels();updateChatMenuItemLabelsWithLock(); updateArchiveMenuText();}
 function closeChatMenu(){document.getElementById('chatMenu').classList.remove('active');}
 document.addEventListener('click',e=>{if(!e.target.closest('.chat-menu')&&!e.target.closest('.chat-window-header'))document.querySelectorAll('.chat-menu').forEach(x=>x.classList.remove('active'));});
 function openContactInfo(){if(!activeChatUserId)return;document.getElementById('contactInfoScreen').classList.add('active');document.getElementById('ciName').innerText=activeChatName;const a=document.getElementById('ciAvatar');a.style.background='#00a884';fetch('/api/users').then(r=>r.json()).then(us=>{const u=us.find(x=>x._id===activeChatUserId);if(u){document.getElementById('ciId').innerText=u.identifier;if(u.about)document.getElementById('ciId').innerText=u.identifier+' • '+u.about;if(u.avatarUrl)a.innerHTML=`<img src="${u.avatarUrl}">`;else a.innerText=u.name.charAt(0).toUpperCase();}});}
@@ -8301,6 +8417,39 @@ async function unblockContactFromChat(){
   await savePrefs('blocked',list);
   alert('Unblocked');
   updateChatMenuItemLabels();
+}
+// ===== ARCHIVE / UNARCHIVE CHAT =====
+function isChatArchived(roomId) {
+    return (prefs.archived || []).includes(roomId);
+}
+
+function toggleArchiveChat() {
+    if (!activeRoomId) return;
+    if (isChatArchived(activeRoomId)) {
+        // Unarchive
+        prefs.archived = prefs.archived.filter(id => id !== activeRoomId);
+        savePrefs('archived', prefs.archived).then(() => {
+            alert('Chat unarchived');
+            loadContacts();
+            closeChatMenu();
+        });
+    } else {
+        // Archive
+        if (!prefs.archived) prefs.archived = [];
+        prefs.archived.push(activeRoomId);
+        savePrefs('archived', prefs.archived).then(() => {
+            alert('Chat archived');
+            loadContacts();
+            closeChatWindow();
+            closeChatMenu();
+        });
+    }
+}
+
+function updateArchiveMenuText() {
+    const el = document.getElementById('archiveMenuText');
+    if (!el || !activeRoomId) return;
+    el.innerText = isChatArchived(activeRoomId) ? 'Unarchive chat' : 'Archive chat';
 }
 function toggleBlock(){
   if(!activeChatUserId)return;
@@ -8746,18 +8895,43 @@ function openArchivedScreen() {
     const list = document.getElementById('archivedScreenList');
     const chats = window.__archivedChats || [];
     list.innerHTML = '';
+    
     if (!chats.length) {
         list.innerHTML = '<div style="padding:40px;text-align:center;color:#8696a0;">No archived chats</div>';
     } else {
         chats.forEach(c => {
             const el = document.createElement('div');
             el.className = 'chat-item';
+            el.dataset.roomId = c.roomId;
+            
+            // Tap → open chat normally
+            el.onclick = () => {
+                closeArchivedScreen();
+                openChatWindow(c.name, c.userId || c.groupId);
+            };
+            
+            // Long-press → unarchive
+            let lpTimer = null;
+            el.addEventListener('touchstart', () => {
+                lpTimer = setTimeout(() => {
+                    if (confirm('Unarchive ' + c.name + '?')) {
+                        prefs.archived = prefs.archived.filter(id => id !== c.roomId);
+                        savePrefs('archived', prefs.archived).then(() => {
+                            loadContacts();
+                            openArchivedScreen(); // Refresh
+                        });
+                    }
+                }, 450);
+            }, { passive: true });
+            el.addEventListener('touchend', () => clearTimeout(lpTimer));
+            
             el.innerHTML =
                 '<div class="avatar" style="background:#00a884;">' + (c.name.charAt(0).toUpperCase()) + '</div>' +
-                '<div class="chat-details"><div class="chat-row-1"><span class="chat-name">' + c.name + '</span></div>' +
-                '<div class="chat-row-2"><span class="chat-msg">Archived</span></div></div>' +
-                '<i class="fas fa-box-archive" style="color:#008069;"></i>';
-            el.onclick = () => openChatWindow(c.name, c.userId || c.groupId);
+                '<div class="chat-details">' +
+                '<div class="chat-row-1"><span class="chat-name">' + c.name + '</span></div>' +
+                '<div class="chat-row-2"><span class="chat-msg">Archived</span></div>' +
+                '</div>' +
+                '<i class="fas fa-box-archive" style="color:#008069; margin-right: 10px;"></i>';
             list.appendChild(el);
         });
     }
