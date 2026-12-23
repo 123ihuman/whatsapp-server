@@ -868,6 +868,78 @@ word-break: break-word !important;
   cursor: pointer;
   z-index: 2;
 }
+/* ===== VIDEO CALL 2.0 UI ===== */
+#callScreen {
+    position: fixed !important; inset: 0 !important; background: #000 !important;
+    z-index: 9999 !important; display: none; flex-direction: column;
+}
+#callScreen.active { display: flex !important; }
+
+/* Remote Video (The Other Person) - Full Screen */
+#remoteVideo {
+    position: absolute !important; top: 0; left: 0;
+    width: 100vw !important; height: 100vh !important;
+    object-fit: cover !important; z-index: 1;
+}
+
+/* Local Video (You) - Floating PiP */
+#localVideo {
+    position: absolute !important; top: 100px; right: 20px;
+    width: 100px !important; height: 140px !important;
+    border-radius: 12px !important; border: 2px solid rgba(255,255,255,0.5);
+    object-fit: cover !important; z-index: 10;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    transition: all 0.3s ease;
+}
+
+/* Top Info (Name) */
+#callName {
+    position: absolute; top: 40px; left: 0; width: 100%;
+    text-align: center; color: white; font-size: 20px; font-weight: 600;
+    z-index: 10; text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+}
+#callStatus {
+    position: absolute; top: 70px; left: 0; width: 100%;
+    text-align: center; color: rgba(255,255,255,0.8); font-size: 14px;
+    z-index: 10;
+}
+
+/* Top Right Buttons (Flashlight, Switch Cam) */
+.call-top-actions {
+    position: absolute; top: 100px; right: 20px;
+    display: flex; flex-direction: column; gap: 15px; z-index: 10;
+}
+.call-top-btn {
+    width: 50px; height: 50px; border-radius: 50%;
+    background: rgba(0,0,0,0.6); color: white; border: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; cursor: pointer; backdrop-filter: blur(5px);
+}
+.call-top-btn.active { background: white; color: black; }
+
+/* Bottom Control Bar (The Pill Shape) */
+.call-bottom-bar {
+    position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+    background: rgba(30, 30, 30, 0.9);
+    border-radius: 30px; padding: 10px 20px;
+    display: flex; gap: 15px; align-items: center;
+    z-index: 10; backdrop-filter: blur(10px);
+}
+.call-ctrl-btn {
+    width: 50px; height: 50px; border-radius: 50%;
+    background: rgba(255,255,255,0.1); color: white; border: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; cursor: pointer; transition: 0.2s;
+}
+.call-ctrl-btn:hover { background: rgba(255,255,255,0.2); }
+.call-ctrl-btn.red { background: #ff3b30; } /* End Call */
+.call-ctrl-btn.white { background: white; color: black; } /* Active state */
+
+/* CSS Filters for "Effects" */
+.filter-sepia { filter: sepia(1); }
+.filter-grayscale { filter: grayscale(1); }
+.filter-invert { filter: invert(1); }
+.filter-blur { filter: blur(5px); }
 /* ================= MIC / VOICE RECORDING ================= */
 .mic-btn { background: #00a884 !important; }
 .mic-btn.recording {
@@ -2937,20 +3009,47 @@ input, textarea, [contenteditable="true"] {
     </div>
 </div>
 <!-- Call Screen -->
-<div class="call-screen" id="callScreen">
-    <div class="call-header">
-        <div class="call-avatar" id="callAvatar">R</div>
-        <div class="call-name" id="callName">Rahul Sharma</div>
-        <div class="call-status" id="callStatus">Calling...</div>
+<div id="callScreen">
+    <!-- Remote Video (Full Screen) -->
+    <video id="remoteVideo" autoplay playsinline></video>
+    
+    <!-- Local Video (Floating) -->
+    <video id="localVideo" autoplay playsinline muted></video>
+
+    <!-- Top Info -->
+    <div id="callName">User Name</div>
+    <div id="callStatus">Calling...</div>
+
+    <!-- Top Right Actions -->
+    <div class="call-top-actions">
+        <button class="call-top-btn" onclick="toggleFlashlight()" title="Flashlight">
+            <i class="fas fa-flashlight"></i>
+        </button>
+        <button class="call-top-btn" onclick="switchCamera()" title="Switch Camera">
+            <i class="fas fa-sync-alt"></i>
+        </button>
+        <button class="call-top-btn" onclick="toggleFilter()" title="Filters">
+            <i class="fas fa-magic"></i>
+        </button>
     </div>
-    <div class="call-video-container">
-        <video id="remoteVideo" autoplay playsinline></video>
-        <video id="localVideo" autoplay playsinline muted></video>
-    </div>
-    <div class="call-actions">
-        <button class="call-btn" id="toggleVideoBtn"><i class="fas fa-video"></i></button>
-        <button class="call-btn end-call" id="endCallBtn"><i class="fas fa-phone-slash"></i></button>
-        <button class="call-btn" id="toggleAudioBtn"><i class="fas fa-microphone"></i></button>
+
+    <!-- Bottom Control Bar -->
+    <div class="call-bottom-bar">
+        <button class="call-ctrl-btn" onclick="alert('More options coming soon')">
+            <i class="fas fa-ellipsis-h"></i>
+        </button>
+        <button class="call-ctrl-btn" id="btnSpeaker" onclick="toggleSpeaker()">
+            <i class="fas fa-volume-up"></i>
+        </button>
+        <button class="call-ctrl-btn" id="btnVideo" onclick="toggleVideoTrack()">
+            <i class="fas fa-video"></i>
+        </button>
+        <button class="call-ctrl-btn" id="btnMute" onclick="toggleMute()">
+            <i class="fas fa-microphone"></i>
+        </button>
+        <button class="call-ctrl-btn red" onclick="endCall()">
+            <i class="fas fa-phone-slash"></i>
+        </button>
     </div>
 </div>
 
@@ -6261,6 +6360,109 @@ async function startCall(name, color) {
     socket.emit('callType', { roomId: currentRoomId, callType: 'audio' });
 }
 
+// ===== VIDEO CALL ADVANCED FEATURES =====
+let currentFacingMode = 'user'; // 'user' (front) or 'environment' (back)
+let isFlashlightOn = false;
+let currentFilterIndex = 0;
+const filters = ['', 'filter-sepia', 'filter-grayscale', 'filter-invert'];
+
+// 1. Switch Camera (Front/Back)
+async function switchCamera() {
+    if (!localStream) return;
+    currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+    
+    try {
+        // Get new stream with opposite camera
+        const newStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: currentFacingMode },
+            audio: true
+        });
+        
+        // Replace tracks in existing connection
+        const videoTrack = newStream.getVideoTracks()[0];
+        const sender = window.currentPeerConnection ? window.currentPeerConnection.getSenders().find(s => s.track.kind === 'video') : null;
+        
+        if (sender) {
+            sender.replaceTrack(videoTrack);
+        }
+        
+        // Update local video preview
+        document.getElementById('localVideo').srcObject = newStream;
+        localStream = newStream; // Update global stream
+        
+        // Visual feedback
+        const btn = document.querySelector('.call-top-btn[onclick="switchCamera()"]');
+        btn.classList.add('active');
+        setTimeout(() => btn.classList.remove('active'), 300);
+    } catch (e) {
+        alert('Could not switch camera: ' + e.message);
+    }
+}
+
+// 2. Flashlight (Torch)
+async function toggleFlashlight() {
+    if (!localStream) return;
+    const track = localStream.getVideoTracks()[0];
+    if (!track) return;
+
+    // Check if torch capability exists
+    const capabilities = track.getCapabilities ? track.getCapabilities() : {};
+    if (!capabilities.torch) {
+        alert('Flashlight not supported on this device/browser');
+        return;
+    }
+
+    isFlashlightOn = !isFlashlightOn;
+    try {
+        await track.applyConstraints({ advanced: [{ torch: isFlashlightOn }] });
+        const btn = document.querySelector('.call-top-btn[onclick="toggleFlashlight()"]');
+        btn.classList.toggle('active', isFlashlightOn);
+    } catch (e) {
+        console.error('Flashlight error:', e);
+    }
+}
+
+// 3. Cycle Filters
+function toggleFilter() {
+    const remoteVideo = document.getElementById('remoteVideo');
+    // Remove old filter
+    if (filters[currentFilterIndex]) {
+        remoteVideo.classList.remove(filters[currentFilterIndex]);
+    }
+    // Next filter
+    currentFilterIndex = (currentFilterIndex + 1) % filters.length;
+    // Apply new
+    if (filters[currentFilterIndex]) {
+        remoteVideo.classList.add(filters[currentFilterIndex]);
+    }
+}
+
+// 4. Standard Toggles (Mute/Video/Speaker)
+function toggleMute() {
+    if (!localStream) return;
+    const track = localStream.getAudioTracks()[0];
+    track.enabled = !track.enabled;
+    const btn = document.getElementById('btnMute');
+    btn.innerHTML = track.enabled ? '<i class="fas fa-microphone"></i>' : '<i class="fas fa-microphone-slash"></i>';
+    btn.classList.toggle('white', !track.enabled);
+}
+
+function toggleVideoTrack() {
+    if (!localStream) return;
+    const track = localStream.getVideoTracks()[0];
+    track.enabled = !track.enabled;
+    const btn = document.getElementById('btnVideo');
+    btn.innerHTML = track.enabled ? '<i class="fas fa-video"></i>' : '<i class="fas fa-video-slash"></i>';
+    btn.classList.toggle('white', !track.enabled);
+}
+
+function toggleSpeaker() {
+    // Note: True speakerphone switching is limited in browsers. 
+    // This usually just unmutes audio or tries to use setSinkId if supported.
+    const btn = document.getElementById('btnSpeaker');
+    btn.classList.toggle('white');
+    alert('Speaker toggled (Browser limitation: uses default output)');
+}
 // --- HANDLE INCOMING OFFER (receiver side) ---
 let pendingOffer = null;
 let pendingRoomId = null;
