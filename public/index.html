@@ -2003,6 +2003,84 @@ body.dark-mode .archived-screen .select-header { background: #111b21; border-col
 body.dark-mode .archived-screen .select-header div { color: #e9edef; }
 body.dark-mode #archivedScreenList .chat-item { border-color: #222d34; }
 body.dark-mode #archivedScreenList .chat-item:active { background: #2a3942; }
+/* =========================================
+   1. NATIVE APP CSS LOCK (Stops text selection)
+   ========================================= */
+/* Disable selection on everything except inputs */
+body, .app-container, .chat-item, .msg, .msg-text, button, i, .avatar, .header, .chip {
+    -webkit-user-select: none !important; /* Safari/Chrome */
+    -moz-user-select: none !important; /* Firefox */
+    -ms-user-select: none !important; /* IE/Edge */
+    user-select: none !important; /* Standard */
+    -webkit-touch-callout: none !important; /* iOS: disables long-press menu */
+}
+
+/* Allow typing and selecting ONLY in chat inputs */
+input, textarea, [contenteditable="true"] {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    -webkit-touch-callout: default !important;
+}
+
+/* =========================================
+   2. WHATSAPP-STYLE VIDEO CALL UI
+   ========================================= */
+/* Force the call screen to be full-screen black */
+#callScreen {
+    position: fixed !important; inset: 0 !important; background: #000 !important; 
+    z-index: 9999 !important; display: none; flex-direction: column;
+}
+#callScreen.active, #callScreen[style*="flex"] {
+    display: flex !important;
+}
+
+/* Remote Video (The Other Person) - Full Screen Background */
+#remoteVideo {
+    position: absolute !important; top: 0 !important; left: 0 !important;
+    width: 100% !important; height: 100% !important;
+    object-fit: cover !important; /* Fills screen like WhatsApp */
+    z-index: 1 !important; background: #111;
+}
+
+/* Local Video (You) - Floating Picture-in-Picture */
+#localVideo {
+    position: absolute !important; top: 80px !important; right: 20px !important;
+    width: 110px !important; height: 150px !important;
+    border-radius: 12px !important; border: 2px solid rgba(255,255,255,0.8) !important;
+    object-fit: cover !important; z-index: 10 !important;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    transition: all 0.3s ease;
+}
+
+/* Call Info (Name & Status) - Top Left Overlay */
+#callName, #callStatus {
+    position: absolute !important; left: 20px !important; z-index: 10 !important;
+    color: white !important; text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+}
+#callName { top: 30px !important; font-size: 22px !important; font-weight: 600 !important; }
+#callStatus { top: 60px !important; font-size: 14px !important; opacity: 0.9 !important; }
+
+/* Control Buttons - Floating at Bottom */
+#toggleAudioBtn, #toggleVideoBtn, #endCallBtn {
+    position: absolute !important; bottom: 50px !important; z-index: 10 !important;
+    width: 55px !important; height: 55px !important; border-radius: 50% !important;
+    border: none !important; color: white !important; font-size: 20px !important;
+    display: flex !important; align-items: center !important; justify-content: center !important;
+    background: rgba(255,255,255,0.2) !important; backdrop-filter: blur(5px);
+    cursor: pointer; transition: all 0.3s ease;
+}
+#endCallBtn { left: 50% !important; transform: translateX(-50%) !important; background: #e74c3c !important; }
+#toggleAudioBtn { left: calc(50% - 90px) !important; }
+#toggleVideoBtn { left: calc(50% + 90px) !important; }
+
+/* Hide controls when tapping the screen */
+#callScreen.controls-hidden #toggleAudioBtn,
+#callScreen.controls-hidden #toggleVideoBtn,
+#callScreen.controls-hidden #endCallBtn,
+#callScreen.controls-hidden #callName,
+#callScreen.controls-hidden #callStatus {
+    opacity: 0 !important; pointer-events: none !important;
+}
 </style>
 </head>
 <body>
@@ -9082,6 +9160,34 @@ if ('serviceWorker' in navigator) {
     });
 }
 // ================= END SERVICE WORKER =================
+/* === NATIVE VIDEO CALL TAP-TO-HIDE === */
+(function() {
+    const callScreen = document.getElementById('callScreen');
+    if (!callScreen) return;
+    
+    // Toggle controls when tapping the video area
+    callScreen.addEventListener('click', function(e) {
+        // Don't toggle if they clicked a button
+        if (e.target.tagName === 'BUTTON' || e.target.closest('button')) return;
+        callScreen.classList.toggle('controls-hidden');
+    });
+
+    // Auto-hide controls after 4 seconds when call starts
+    const observer = new MutationObserver(function(mutations) {
+        mutations.forEach(function(mutation) {
+            if (mutation.attributeName === 'style') {
+                const display = callScreen.style.display;
+                if (display === 'flex') {
+                    callScreen.classList.remove('controls-hidden');
+                    setTimeout(() => {
+                        if (display === 'flex') callScreen.classList.add('controls-hidden');
+                    }, 4000);
+                }
+            }
+        });
+    });
+    observer.observe(callScreen, { attributes: true });
+})();
 </script>
 </body>
 </html>
