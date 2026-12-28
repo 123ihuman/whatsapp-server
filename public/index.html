@@ -2298,6 +2298,41 @@ body.dark-mode .so-row:active { background:#222d34; }
     object-fit: cover !important; border-radius: 50% !important;
     pointer-events: none; background: #00a884;
 }
+/* ===== FLYING EMOJI ANIMATION (Status Reaction) ===== */
+.flying-emoji {
+    position: fixed;
+    bottom: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 48px;
+    pointer-events: none;
+    z-index: 99999;
+    animation: flyUp 2s ease-out forwards;
+}
+
+@keyframes flyUp {
+    0% {
+        bottom: 100px;
+        opacity: 1;
+        transform: translateX(-50%) scale(0.5) rotate(0deg);
+    }
+    50% {
+        bottom: 50vh;
+        opacity: 1;
+        transform: translateX(-50%) scale(1.2) rotate(15deg);
+    }
+    100% {
+        bottom: 100vh;
+        opacity: 0;
+        transform: translateX(-50%) scale(0.8) rotate(-15deg);
+    }
+}
+
+/* Multiple emojis with staggered delays */
+.flying-emoji:nth-child(2) { animation-delay: 0.1s; left: 45%; }
+.flying-emoji:nth-child(3) { animation-delay: 0.2s; left: 55%; }
+.flying-emoji:nth-child(4) { animation-delay: 0.3s; left: 40%; }
+.flying-emoji:nth-child(5) { animation-delay: 0.4s; left: 60%; }
 </style>
 </head>
 <body>
@@ -3274,7 +3309,7 @@ body.dark-mode .so-row:active { background:#222d34; }
 
        <!-- Reaction bar -->
     <div class="reaction-bar" id="statusReactionBar">
-        <div class="reaction-btn" data-emoji="❤️" onclick="sendStatusReaction('❤️', this)">❤️</div>
+        <div class="reaction-btn" data-emoji="❤️" onclick="openCustomReactionPicker()">❤️</div>
         <div class="reaction-btn" data-emoji="🔥" onclick="sendStatusReaction('🔥', this)">🔥</div>
         <div class="reaction-btn" data-emoji="😂" onclick="sendStatusReaction('😂', this)">😂</div>
         <div class="reaction-btn" data-emoji="😮" onclick="sendStatusReaction('😮', this)">😮</div>
@@ -3574,6 +3609,13 @@ body.dark-mode .so-row:active { background:#222d34; }
     </div>
 </div>
 <script>
+// When status owner receives a reaction → show flying emoji
+socket.on('statusReaction', (data) => {
+    // Only show animation if I'm viewing my own status
+    if (activeStatus && activeStatus.userId === getMyId()) {
+        spawnFlyingEmoji(data.emoji);
+    }
+});
 /* === Auto-retry fetch on cold start 503 + visible "Connecting…" toast === */
 window.showConnecting = function () {
   let t = document.getElementById('_coldToast');
@@ -3676,6 +3718,72 @@ function observeVideoAvatars() {
         bindAvatarLoop(v);
         __avatarObs.observe(v);
     });
+}
+/* ===== FLYING EMOJI ANIMATION ===== */
+function spawnFlyingEmoji(emoji, color) {
+    const container = document.createElement('div');
+    container.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:99999;';
+    document.body.appendChild(container);
+    
+    // Spawn 5 emojis with slight random positions
+    for (let i = 0; i < 5; i++) {
+        const el = document.createElement('div');
+        el.className = 'flying-emoji';
+        el.innerText = emoji;
+        el.style.left = (40 + Math.random() * 20) + '%';
+        el.style.animationDelay = (i * 0.1) + 's';
+        if (color) el.style.filter = `hue-rotate(${color}deg)`;
+        container.appendChild(el);
+    }
+    
+    // Remove after animation
+    setTimeout(() => container.remove(), 2500);
+}
+
+// Custom emoji picker for status reactions
+function openCustomReactionPicker() {
+    const emojis = ['❤️', '💚', '💙', '💛', '🧡', '💜', '🖤', '🤍', '👍', '👏', '🔥', '😂', '😮', '😢', '🙏', '💯'];
+    const colors = [0, 120, 240, 60, 30, 280, 180, 0, 0, 0, 0, 0, 0, 0, 0, 0]; // hue-rotate values
+    
+    let sheet = document.getElementById('_customReactionSheet');
+    if (sheet) { sheet.remove(); return; }
+    
+    sheet = document.createElement('div');
+    sheet.id = '_customReactionSheet';
+    sheet.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:8000;display:flex;align-items:flex-end;justify-content:center;';
+    sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+    
+    const inner = document.createElement('div');
+    inner.style.cssText = 'width:100%;max-width:420px;background:#fff;border-radius:20px 20px 0 0;padding:20px;';
+    inner.innerHTML = '<div style="font-size:16px;font-weight:600;margin-bottom:15px;">Choose reaction</div>';
+    
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:15px;';
+    
+    emojis.forEach((emoji, i) => {
+        const btn = document.createElement('button');
+        btn.innerText = emoji;
+        btn.style.cssText = 'font-size:32px;background:none;border:none;cursor:pointer;padding:10px;transition:transform 0.2s;';
+        btn.onclick = () => {
+            sheet.remove();
+            // Send reaction to server (only status owner sees the flying animation)
+            if (activeStatus && socket) {
+                socket.emit('statusReaction', {
+                    statusId: activeStatus._id,
+                    userId: getMyId(),
+                    userName: getMyName(),
+                    emoji: emoji
+                });
+            }
+        };
+        btn.onmouseenter = () => btn.style.transform = 'scale(1.3)';
+        btn.onmouseleave = () => btn.style.transform = 'scale(1)';
+        grid.appendChild(btn);
+    });
+    
+    inner.appendChild(grid);
+    sheet.appendChild(inner);
+    document.body.appendChild(sheet);
 }
 // ===== BAILEYS (real WhatsApp) QR viewer =====
 function openBaileysQr() {
@@ -9229,6 +9337,16 @@ socket.on('groupUpdated', () => { if (activeRoomId && activeRoomId.startsWith('g
 socket.on('groupCreated', (d) => { loadContacts(); if (typeof loadSelectContacts === 'function') loadSelectContacts(); });
 socket.on('disappearingUpdated', (d) => { if (d.roomId === activeRoomId) { activeDisappearingSecs = d.seconds; updateDisappearingBadge(); } });
 socket.on('newMessage', (msg) => {
+// Re-sort chat list when new message arrives
+if (msg.roomId === activeRoomId) {
+    // Update the timestamp for this chat
+    const chatEl = document.querySelector(`#chatList .chat-item[data-room-id="${msg.roomId}"]`);
+    if (chatEl) {
+        chatEl.dataset.lastMsgAt = Date.now();
+        // Re-sort the list
+        loadContacts();
+    }
+}
     if (msg.roomId !== activeRoomId) return;
     renderMessage(msg);
 
@@ -9457,6 +9575,7 @@ async function loadContacts() {
         const isPinned = pinned.includes(item.roomId);
         el.dataset.pinned = isPinned ? '1' : '0';
         el.dataset.favorite = item.favorite ? '1' : '0';
+        el.dataset.lastMsgAt = item.lastMessageAt || item.createdAt || 0;
         el.onclick = () => {
             if (typeof chatsSelectionMode !== 'undefined' && chatsSelectionMode) {
                 toggleChatSelection(item.roomId, item.name, item.userId || item.groupId);
@@ -9503,14 +9622,29 @@ async function loadContacts() {
     }
 
     // ---- collect all chats ----
-    const all = [];
-    all.push({ roomId: makeRoomId(getMyId(), getMyId()), name: getMyName() + ' (You)', me: true });
-    users.filter(u => u._id !== getMyId()).forEach(u => {
-        all.push({ roomId: makeRoomId(getMyId(), u._id), name: u.name, userId: u._id, user: u });
+    // ---- collect all chats ----
+const all = [];
+all.push({ roomId: makeRoomId(getMyId(), getMyId()), name: getMyName() + ' (You)', me: true, lastMessageAt: 0 });
+users.filter(u => u._id !== getMyId()).forEach(u => {
+    all.push({ roomId: makeRoomId(getMyId(), u._id), name: u.name, userId: u._id, user: u, lastMessageAt: 0 });
+});
+(groups || []).forEach(g => {
+    all.push({ roomId: g.groupId, name: g.name, groupId: g.groupId, group: g, lastMessageAt: 0 });
+});
+
+// ---- Fetch last message timestamps for each chat ----
+try {
+    const res = await fetch('/api/messages/last-timestamps');
+    const timestamps = await res.json();
+    all.forEach(chat => {
+        if (timestamps[chat.roomId]) {
+            chat.lastMessageAt = new Date(timestamps[chat.roomId]).getTime();
+        }
     });
-    (groups || []).forEach(g => {
-        all.push({ roomId: g.groupId, name: g.name, groupId: g.groupId, group: g });
-    });
+} catch (e) { console.warn('Failed to load timestamps'); }
+
+// ---- Sort: most recent first ----
+all.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 
     // ---- 1) ARCHIVED FOLDER ROW (top) ----
     const archivedChats = all.filter(c => archived.includes(c.roomId));

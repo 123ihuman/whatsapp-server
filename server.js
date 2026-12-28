@@ -1010,6 +1010,17 @@ app.get('/api/whatsapp-contacts', async (req, res) => {
         res.status(500).json({ error: e.message });
     }
 });
+// Get last message timestamp for each room
+app.get('/api/messages/last-timestamps', async (req, res) => {
+    try {
+        const rooms = await Message.aggregate([
+            { $group: { _id: '$roomId', lastAt: { $max: '$createdAt' } } }
+        ]);
+        const out = {};
+        rooms.forEach(r => { out[r._id] = r.lastAt; });
+        res.json(out);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/api/users', async (req, res) => {
     try {
         const list = await User.find({}, { password: 0 }).sort({ name: 1 }).lean();
