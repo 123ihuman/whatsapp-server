@@ -294,6 +294,7 @@ const userSchema = new mongoose.Schema({
     otpHash:     { type: String, default: null },
     otpExpiry:   { type: Date,   default: null },
     otpAttempts: { type: Number, default: 0 },
+   avatarVideo: { type: String, default: null }, // 👈 NEW: For video DPs
     lastSeen:    { type: Date, default: Date.now },
     createdAt:   { type: Date, default: Date.now }
 });
@@ -1065,9 +1066,20 @@ app.post('/api/avatar', upload.single('avatar'), async (req, res) => {
         if (!req.file) return res.status(400).json({ error: 'No file' });
         const { userId } = req.body;
         const url = `/uploads/${req.file.filename}`;
-        await User.findByIdAndUpdate(userId, { avatarUrl: url });
-        io.emit('userAvatarUpdated', { userId, avatarUrl: url });
-        res.json({ avatarUrl: url });
+        
+        const update = {};
+        // Check if the uploaded file is a video
+        if (req.file.mimetype.startsWith('video/')) {
+            update.avatarVideo = url;
+            update.avatarUrl = null; // Remove image if video is set
+        } else {
+            update.avatarUrl = url;
+            update.avatarVideo = null; // Remove video if image is set
+        }
+        
+        await User.findByIdAndUpdate(userId, update);
+        io.emit('userAvatarUpdated', { userId, ...update });
+        res.json(update);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
