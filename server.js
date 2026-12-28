@@ -88,6 +88,8 @@ const statusSchema = new mongoose.Schema({
     phone: String, // 👈 ADD THIS LINE
     mediaUrl: String,
     mediaType: String,
+    text: String,        // 👈 NEW: for text statuses
+    bgColor: String,     // 👈 NEW: background color for text statuses
     createdAt: { type: Date, default: Date.now, expires: 86400 },
     views: [{ userId: String, userName: String, viewedAt: Date }]
 });
@@ -366,6 +368,22 @@ app.post('/api/status', upload.single('media'), async (req, res) => {
     }
 });
 
+// ---------- TEXT STATUS (no file) ----------
+app.post('/api/status-text', async (req, res) => {
+  try {
+    const { userId, userName, phone, text, bgColor } = req.body;
+    if (!userId || !userName || !text) return res.status(400).json({ error: 'Missing fields' });
+    const status = await Status.create({
+      userId, userName, phone,
+      mediaType: 'text',
+      text,
+      bgColor: bgColor || '#00a884',
+      mediaUrl: null
+    });
+    io.emit('newStatus', status);
+    res.json(status);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.delete('/api/status/:statusId', async (req, res) => {
   try {
     await Status.findByIdAndDelete(req.params.statusId);

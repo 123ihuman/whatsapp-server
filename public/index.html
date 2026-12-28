@@ -2153,6 +2153,12 @@ input, textarea, [contenteditable="true"] {
 #callScreen.controls-hidden #callStatus {
     opacity: 0 !important; pointer-events: none !important;
 }
+/* ===== STATUS OPTIONS SHEET ===== */
+.so-row { display:flex; align-items:center; gap:16px; padding:14px 24px; font-size:16px; color:#111b21; cursor:pointer; }
+.so-row i { font-size:20px; color:#00a884; width:28px; text-align:center; }
+.so-row:active { background:#f0f2f5; }
+body.dark-mode .so-row { color:#e9edef; }
+body.dark-mode .so-row:active { background:#222d34; }
 </style>
 </head>
 <body>
@@ -3583,6 +3589,81 @@ function closeQrScanner() {
     }
 }
 
+/* ===== STATUS OPTIONS + TEXT STATUS (WhatsApp style) ===== */
+function openStatusOptions() {
+  playClickSound();
+  let s = document.getElementById('_statusOptSheet');
+  if (s) { s.style.display = 'flex'; return; }
+  s = document.createElement('div');
+  s.id = '_statusOptSheet';
+  s.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:8000;display:flex;align-items:flex-end;justify-content:center;';
+  s.onclick = (e) => { if (e.target === s) s.style.display = 'none'; };
+  s.innerHTML =
+    '<div style="width:100%;max-width:420px;background:#fff;border-radius:20px 20px 0 0;padding:18px 0 26px;">' +
+    '<div style="text-align:center;font-size:16px;font-weight:600;color:#111b21;padding-bottom:14px;">Add status update</div>' +
+    '<div class="so-row" data-act="camera"><i class="fas fa-camera"></i>Camera</div>' +
+    '<div class="so-row" data-act="gallery"><i class="fas fa-images"></i>Gallery</div>' +
+    '<div class="so-row" data-act="text"><i class="fas fa-font"></i>Text</div>' +
+    '</div>';
+  document.body.appendChild(s);
+  s.querySelectorAll('.so-row').forEach(r => r.onclick = () => {
+    const a = r.dataset.act; s.style.display = 'none';
+    if (a === 'text') openTextStatusComposer();
+    else if (a === 'camera') triggerStatusFile('environment');
+    else triggerStatusFile('');
+  });
+}
+function triggerStatusFile(capture) {
+  const inp = document.getElementById('statusFileInput');
+  if (!inp) { alert('Status input missing'); return; }
+  if (capture) inp.setAttribute('capture', capture); else inp.removeAttribute('capture');
+  inp.click();
+}
+function openTextStatusComposer() {
+  let t = document.getElementById('_textStatusScreen');
+  if (t) { t.style.display = 'flex'; return; }
+  const colors = ['#00a884','#1f2c34','#075e54','#25d366','#128c7e','#0b141a','#5d4037','#00796b','#37474f','#1565c0'];
+  t = document.createElement('div');
+  t.id = '_textStatusScreen';
+  t.style.cssText = 'position:fixed;inset:0;z-index:8100;display:flex;flex-direction:column;background:' + colors[0] + ';transition:background .3s;';
+  t.innerHTML =
+    '<div style="display:flex;align-items:center;padding:14px 16px;">' +
+    '<i class="fas fa-times" id="_tsClose" style="font-size:22px;color:#fff;cursor:pointer;"></i>' +
+    '<div style="flex-grow:1;"></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;max-width:240px;justify-content:flex-end;">' +
+    colors.map((c,i) => '<div class="_tsC" data-c="' + c + '" style="width:26px;height:26px;border-radius:50%;background:' + c + ';border:' + (i===0?'2px solid #fff':'2px solid transparent') + ';cursor:pointer;"></div>').join('') +
+    '</div></div>' +
+    '<textarea id="_tsText" placeholder="Type a status" style="flex-grow:1;background:transparent;border:none;outline:none;color:#fff;font-size:26px;font-weight:600;padding:20px;resize:none;text-align:center;line-height:1.4;"></textarea>' +
+    '<div style="display:flex;justify-content:flex-end;padding:20px;">' +
+    '<button id="_tsSend" style="width:54px;height:54px;border-radius:50%;border:none;background:rgba(255,255,255,.25);color:#fff;font-size:22px;cursor:pointer;"><i class="fas fa-paper-plane"></i></button>' +
+    '</div>';
+  document.body.appendChild(t);
+  let cur = colors[0];
+  t.querySelectorAll('._tsC').forEach(sw => sw.onclick = () => {
+    cur = sw.dataset.c; t.style.background = cur;
+    t.querySelectorAll('._tsC').forEach(x => x.style.borderColor = 'transparent');
+    sw.style.borderColor = '#fff';
+  });
+  document.getElementById('_tsClose').onclick = () => t.style.display = 'none';
+  document.getElementById('_tsSend').onclick = () => sendTextStatus(cur);
+  setTimeout(() => document.getElementById('_tsText').focus(), 100);
+}
+async function sendTextStatus(color) {
+  const txt = document.getElementById('_tsText').value.trim();
+  if (!txt) return alert('Type something first');
+  try {
+    const res = await fetch('/api/status-text', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: getMyId(), userName: getMyName(), phone: (currentUser && currentUser.identifier) || '', text: txt, bgColor: color })
+    });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.error || 'Failed'); }
+    document.getElementById('_textStatusScreen').style.display = 'none';
+    document.getElementById('_tsText').value = '';
+    playSendSound();
+    await loadStatuses();
+    alert('Text status added ✓');
+  } catch (e) { alert('Failed: ' + e.message); }
+}
 async function onScanSuccess(decodedText, decodedResult) {
     // Stop scanning
     await html5QrCode.stop();
@@ -6865,7 +6946,12 @@ function renderStatus() {
     const content = document.getElementById('svContent');
     content.innerHTML = '';
     const url = s.mediaUrl || s.url;
-    if (s.mediaType === 'video') {
+if (s.mediaType === 'text') {
+  const td = document.createElement('div');
+  td.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:40px;text-align:center;background:' + (s.bgColor || '#00a884') + ';';
+  td.innerHTML = '<div style="font-size:28px;font-weight:600;color:#fff;line-height:1.4;word-wrap:break-word;white-space:pre-wrap;">' + String(s.text || '').replace(/</g,'&lt;') + '</div>';
+  content.appendChild(td);
+} else if (s.mediaType === 'video') {
         const v = document.createElement('video');
         v.src = url; v.autoplay = true; v.playsInline = true; v.muted = false;
         content.appendChild(v);
@@ -6891,7 +6977,12 @@ function renderStatus() {
             loadStatuses();
         };
         const header = document.querySelector('.status-viewer-header');
-        header.insertBefore(del, header.querySelector('.close'));
+const add = document.createElement('i');
+add.className = 'fas fa-plus';
+add.style.cssText = 'margin-right:20px;cursor:pointer;font-size:20px;color:#fff;';
+add.onclick = () => openStatusOptions();
+header.insertBefore(add, header.querySelector('.close'));
+header.insertBefore(del, header.querySelector('.close'));
     }
 
     // eye icon (own status)
@@ -6968,8 +7059,8 @@ function openViewOnce(msgId, url, type) {
 }
 
 function onMyStatusTap() {
-    if (window.__myStatuses && window.__myStatuses.length) openStatusViewer(window.__myStatuses, 0);
-    else document.getElementById('statusFileInput').click();
+if (window.__myStatuses && window.__myStatuses.length) openStatusViewer(window.__myStatuses, 0);
+else openStatusOptions();
 }
 function closeViewOnce(msgId) {
     const v = document.getElementById('voViewer');
