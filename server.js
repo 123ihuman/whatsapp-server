@@ -954,25 +954,27 @@ app.post('/api/ai-chat', async (req, res) => {
     try {
         const { messages } = req.body;
         if (!messages || !Array.isArray(messages)) return res.status(400).json({ error: 'No messages' });
-        const KEY = process.env.GROK_API_KEY;
-        if (!KEY) return res.status(500).json({ error: 'GROK_API_KEY not set on server' });
-        const r = await fetch('https://api.x.ai/v1/chat/completions', {
+        const KEY = process.env.GROQ_API_KEY;
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + KEY },
             body: JSON.stringify({
-                model: 'grok-2-latest',
+                model: 'llama-3.3-70b-versatile',
                 messages: [
-                    { role: 'system', content: 'You are a helpful assistant inside a WhatsApp-style app. Be concise and warm.' },
+                    { role: 'system', content: 'You are a helpful, friendly assistant inside a WhatsApp-style app. Be concise and warm.' },
                     ...messages
                 ],
-                temperature: 0.7, max_tokens: 600
+                temperature: 0.7,
+                max_tokens: 600
             })
         });
         const data = await r.json();
         const reply = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
         if (!reply) return res.status(500).json({ error: (data && data.error && data.error.message) || 'AI returned nothing' });
         res.json({ reply });
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
 });
 app.get('/api/whatsapp-status', (req, res) => {
     res.json({ ready: isWhatsAppReady() });

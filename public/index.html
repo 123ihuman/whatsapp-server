@@ -6977,6 +6977,8 @@ if (s.mediaType === 'text') {
             loadStatuses();
         };
         const header = document.querySelector('.status-viewer-header');
+// Remove any existing "+" buttons first (prevents duplicates on re-render)
+header.querySelectorAll('.fa-plus').forEach(e => e.remove());
 const add = document.createElement('i');
 add.className = 'fas fa-plus';
 add.style.cssText = 'margin-right:20px;cursor:pointer;font-size:20px;color:#fff;';
@@ -7246,10 +7248,10 @@ async function doStartVoice(name, peerId) {
     playClickSound();
     // If it's a group, use the group ID. If it's 1-on-1, use a standard room ID.
 currentRoomId = String(peerId).startsWith('group_') ? peerId : 'call_' + [getMyId(), peerId].sort().join('_');
-    document.getElementById('callName').innerText = name;
-    const av = document.getElementById('callAvatar');
-    av.innerText = name.charAt(0).toUpperCase();
-    av.style.background = '#00a884';
+    const nameEl = document.getElementById('callName');
+if (nameEl) nameEl.innerText = name;
+const av = document.getElementById('callAvatar');
+if (av) { av.innerText = name.charAt(0).toUpperCase(); av.style.background = '#00a884'; }
     document.getElementById('callStatus').innerText = 'Calling...';
     document.getElementById('callScreen').style.display = 'flex';
     try {
@@ -7267,10 +7269,10 @@ async function doStartVideo(name, peerId) {
     playClickSound();
     // If it's a group, use the group ID. If it's 1-on-1, use a standard room ID.
 currentRoomId = String(peerId).startsWith('group_') ? peerId : 'call_' + [getMyId(), peerId].sort().join('_');
-    document.getElementById('callName').innerText = name;
-    const av = document.getElementById('callAvatar');
-    av.innerText = name.charAt(0).toUpperCase();
-    av.style.background = '#00a884';
+    const nameEl = document.getElementById('callName');
+if (nameEl) nameEl.innerText = name;
+const av = document.getElementById('callAvatar');
+if (av) { av.innerText = name.charAt(0).toUpperCase(); av.style.background = '#00a884'; }
     document.getElementById('callStatus').innerText = 'Calling...';
     document.getElementById('callScreen').style.display = 'flex';
     try {
