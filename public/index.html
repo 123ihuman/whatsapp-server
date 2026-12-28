@@ -2493,9 +2493,11 @@ input, textarea, [contenteditable="true"] {
 </div>
 <!-- ================= AI CHAT SCREEN ================= -->
 <style>
-.ai-fab { position:fixed; right:20px; bottom:92px; width:52px; height:52px; border-radius:16px;
-  background:linear-gradient(135deg,#8b5cf6,#d946ef); color:#fff; display:flex; align-items:center;
-  justify-content:center; font-size:22px; box-shadow:0 6px 18px rgba(139,92,246,.5); z-index:1200; cursor:pointer; }
+.ai-fab { position:fixed; right:20px; bottom:155px; width:44px; height:44px; border-radius:12px;
+  background:linear-gradient(135deg,#a855f7,#ec4899); color:#fff; display:flex; align-items:center;
+  justify-content:center; font-size:18px; box-shadow:0 4px 14px rgba(168,85,247,.4); z-index:1200; cursor:pointer;
+  transition: transform 0.2s ease; }
+.ai-fab:hover { transform: scale(1.08); }
 .ai-screen { position:fixed; inset:0; background:#efeae2; z-index:3200; display:none; flex-direction:column; }
 .ai-screen.active { display:flex; }
 .ai-head { background:#00a884; color:#fff; padding:14px 16px; display:flex; align-items:center; gap:12px; }
