@@ -7530,20 +7530,35 @@ async function uploadAvatar(event) {
     const file = event.target.files[0];
     if (!file) return;
     event.target.value = '';
+    const isVideo = file.type.startsWith('video/');
+
+    // 👇 1) ENFORCE SHORT CLIP (no ffmpeg on 2GB laptop → we just check length)
+    if (isVideo) {
+        const dur = await new Promise((resolve) => {
+            const v = document.createElement('video');
+            v.preload = 'metadata';
+            v.onloadedmetadata = () => { URL.revokeObjectURL(v.src); resolve(v.duration || 0); };
+            v.onerror = () => { URL.revokeObjectURL(v.src); resolve(0); };
+            v.src = URL.createObjectURL(file);
+        });
+        if (dur > MAX_DP_SECONDS + 0.5) {
+            return alert('Video DP must be ' + MAX_DP_SECONDS + 's or shorter. Please trim it and pick a short clip.');
+        }
+    }
 
     const formData = new FormData();
     formData.append('avatar', file);
     formData.append('userId', getMyId());
-
     try {
         const res = await fetch('/api/avatar', { method: 'POST', body: formData });
         const data = await res.json();
-        if (!data.avatarUrl) throw new Error('Upload failed');
-        // update local user data
-        currentUser.avatarUrl = data.avatarUrl;
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+        // 👇 2) backend returns avatarVideo OR avatarUrl
+        if (data.avatarVideo) { currentUser.avatarVideo = data.avatarVideo; currentUser.avatarUrl = null; }
+        else if (data.avatarUrl) { currentUser.avatarUrl = data.avatarUrl; currentUser.avatarVideo = null; }
         localStorage.setItem('wa_user', JSON.stringify(currentUser));
         loadContacts();
-        console.log('✅ Avatar updated:', data.avatarUrl);
+        console.log('✅ Avatar updated:', data.avatarVideo || data.avatarUrl);
     } catch (e) {
         alert('Avatar upload failed: ' + e.message);
     }
