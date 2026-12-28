@@ -311,7 +311,7 @@ const storage = multer.diskStorage({
         cb(null, `${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
     }
 });
-const upload = multer({ storage, limits: { fileSize: 25 * 1024 * 1024 } });
+const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } });
 // Google OAuth Redirect Bridge (Handles both Web and Mobile)
 app.get('/oauth', (req, res) => {
     res.send(`

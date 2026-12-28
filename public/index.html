@@ -3641,8 +3641,8 @@ const MAX_DP_SECONDS = 6;   // 👈 change to 8/10 if you like
 
 function renderAvatarContent(user) {
     if (user && user.avatarVideo) {
-        return '<video class="avatar-video" src="' + user.avatarVideo +
-               '" autoplay muted loop playsinline preload="metadata"></video>';
+                return '<video class="avatar-video" src="' + user.avatarVideo +
+               '" autoplay muted playsinline preload="metadata"></video>';
     }
     if (user && user.avatarUrl) {
         return '<img src="' + user.avatarUrl + '" alt="">';
@@ -3660,8 +3660,22 @@ const __avatarObs = new IntersectionObserver((entries) => {
     });
 }, { threshold: 0.4 });
 
+const DP_WINDOW = 6; // 👈 seconds of the video to show, then it restarts. Change to 8/10 if you like.
+
+function bindAvatarLoop(v) {
+    if (v._dpBound) return;          // bind once
+    v._dpBound = true;
+    v.addEventListener('loadedmetadata', () => { try { v.currentTime = 0; } catch(e){} });
+    v.addEventListener('timeupdate', () => {
+        if (v.currentTime >= DP_WINDOW) { try { v.currentTime = 0; } catch(e){} }
+    });
+}
+
 function observeVideoAvatars() {
-    document.querySelectorAll('.avatar-video').forEach(v => __avatarObs.observe(v));
+    document.querySelectorAll('.avatar-video').forEach(v => {
+        bindAvatarLoop(v);
+        __avatarObs.observe(v);
+    });
 }
 // ===== BAILEYS (real WhatsApp) QR viewer =====
 function openBaileysQr() {
@@ -7530,21 +7544,6 @@ async function uploadAvatar(event) {
     const file = event.target.files[0];
     if (!file) return;
     event.target.value = '';
-    const isVideo = file.type.startsWith('video/');
-
-    // 👇 1) ENFORCE SHORT CLIP (no ffmpeg on 2GB laptop → we just check length)
-    if (isVideo) {
-        const dur = await new Promise((resolve) => {
-            const v = document.createElement('video');
-            v.preload = 'metadata';
-            v.onloadedmetadata = () => { URL.revokeObjectURL(v.src); resolve(v.duration || 0); };
-            v.onerror = () => { URL.revokeObjectURL(v.src); resolve(0); };
-            v.src = URL.createObjectURL(file);
-        });
-        if (dur > MAX_DP_SECONDS + 0.5) {
-            return alert('Video DP must be ' + MAX_DP_SECONDS + 's or shorter. Please trim it and pick a short clip.');
-        }
-    }
 
     const formData = new FormData();
     formData.append('avatar', file);
@@ -7553,11 +7552,20 @@ async function uploadAvatar(event) {
         const res = await fetch('/api/avatar', { method: 'POST', body: formData });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Upload failed');
-        // 👇 2) backend returns avatarVideo OR avatarUrl
-        if (data.avatarVideo) { currentUser.avatarVideo = data.avatarVideo; currentUser.avatarUrl = null; }
-        else if (data.avatarUrl) { currentUser.avatarUrl = data.avatarUrl; currentUser.avatarVideo = null; }
-        localStorage.setItem('wa_user', JSON.stringify(currentUser));
+
+        // 👇 backend returns avatarVideo OR avatarUrl
+        if (currentUser) {
+            if (data.avatarVideo) {
+                currentUser.avatarVideo = data.avatarVideo;
+                currentUser.avatarUrl = null;
+            } else if (data.avatarUrl) {
+                currentUser.avatarUrl = data.avatarUrl;
+                currentUser.avatarVideo = null;
+            }
+            localStorage.setItem('wa_user', JSON.stringify(currentUser));
+        }
         loadContacts();
+        observeVideoAvatars();   // 👈 start the looping videos
         console.log('✅ Avatar updated:', data.avatarVideo || data.avatarUrl);
     } catch (e) {
         alert('Avatar upload failed: ' + e.message);
