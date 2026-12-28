@@ -2160,18 +2160,133 @@ input, textarea, [contenteditable="true"] {
 body.dark-mode .so-row { color:#e9edef; }
 body.dark-mode .so-row:active { background:#222d34; }
 /* ===== FULL-SCREEN VIDEO CALL ===== */
-#callScreen { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
-    background: #000 !important; z-index: 9999 !important; overflow: hidden; }
-#callScreen[style*="flex"] { display: flex !important; }
-#remoteVideo { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
-    object-fit: cover !important; z-index: 1; background: #111; }
-#localVideo { position: absolute !important; top: 90px !important; right: 16px !important;
-    width: 96px !important; height: 130px !important; object-fit: cover !important; border-radius: 12px !important;
-    border: 2px solid rgba(255,255,255,.85) !important; z-index: 10; box-shadow: 0 4px 14px rgba(0,0,0,.5); background:#222; }
-#callName, #callStatus { position: absolute !important; left: 16px !important; color: #fff !important;
-    z-index: 10; text-shadow: 0 2px 4px rgba(0,0,0,.8); }
-#callName { top: 34px !important; font-size: 20px !important; font-weight: 600 !important; }
-#callStatus { top: 62px !important; font-size: 13px !important; opacity: .9; }
+/* ===== FULL-SCREEN VIDEO CALL (WhatsApp-style) ===== */
+#callScreen {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    background: #000 !important;
+    z-index: 9999 !important;
+    overflow: hidden !important;
+}
+
+/* REMOTE VIDEO - FULL SCREEN */
+#remoteVideo {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    z-index: 1 !important;
+}
+
+/* HIDE THE GIANT AVATAR/PLAY BUTTON */
+#callAvatar {
+    display: none !important;
+}
+
+/* LOCAL VIDEO - SMALL PiP */
+#localVideo {
+    position: absolute !important;
+    top: 80px !important;
+    right: 20px !important;
+    width: 100px !important;
+    height: 140px !important;
+    border-radius: 12px !important;
+    border: 2px solid rgba(255,255,255,0.8) !important;
+    object-fit: cover !important;
+    z-index: 10 !important;
+    background: #222 !important;
+}
+
+/* CALL NAME - TOP CENTER */
+#callName {
+    position: absolute !important;
+    top: 40px !important;
+    left: 0 !important;
+    right: 0 !important;
+    text-align: center !important;
+    color: #fff !important;
+    font-size: 20px !important;
+    font-weight: 600 !important;
+    z-index: 10 !important;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.8) !important;
+}
+
+#callStatus {
+    position: absolute !important;
+    top: 70px !important;
+    left: 0 !important;
+    right: 0 !important;
+    text-align: center !important;
+    color: rgba(255,255,255,0.8) !important;
+    font-size: 13px !important;
+    z-index: 10 !important;
+}
+
+/* TOP-RIGHT BUTTONS */
+.wa-call-top {
+    position: absolute !important;
+    top: 150px !important;
+    right: 20px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 15px !important;
+    z-index: 11 !important;
+}
+
+.wa-call-top button {
+    width: 48px !important;
+    height: 48px !important;
+    border-radius: 50% !important;
+    border: none !important;
+    background: rgba(0,0,0,0.5) !important;
+    color: #fff !important;
+    font-size: 18px !important;
+    cursor: pointer !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.wa-call-top button.on {
+    background: #fff !important;
+    color: #000 !important;
+}
+
+/* BOTTOM CONTROL BAR */
+.call-bottom-bar {
+    position: absolute !important;
+    bottom: 40px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    background: rgba(30,30,30,0.9) !important;
+    border-radius: 30px !important;
+    padding: 10px 20px !important;
+    display: flex !important;
+    gap: 15px !important;
+    z-index: 10 !important;
+}
+
+.call-ctrl-btn {
+    width: 50px !important;
+    height: 50px !important;
+    border-radius: 50% !important;
+    background: rgba(255,255,255,0.1) !important;
+    color: #fff !important;
+    border: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 20px !important;
+    cursor: pointer !important;
+}
+
+.call-ctrl-btn.red {
+    background: #ff3b30 !important;
+}
 .switch-cam-btn { position: absolute !important; top: 90px !important; left: 16px !important;
     width: 46px; height: 46px; border-radius: 50%; border: none; z-index: 10;
     background: rgba(255,255,255,.18); color: #fff; font-size: 18px; cursor: pointer; backdrop-filter: blur(4px); }
@@ -9724,6 +9839,115 @@ ensureSwitchCamBtn();
   };
 })();
 /* ============ END WHATSAPP-STYLE CALL UI ============ */
+/* ===== VIDEO CALL: FORCE FULL-SCREEN + WORKING BUTTONS ===== */
+(function(){
+    const cs = document.getElementById('callScreen');
+    if (!cs) return;
+
+    // Inject top-right button column
+    function buildButtons(){
+        if (cs.querySelector('.wa-call-top')) return;
+        const col = document.createElement('div');
+        col.className = 'wa-call-top';
+        col.innerHTML =
+            '<button id="waAddBtn" title="Add person"><i class="fas fa-user-plus"></i></button>' +
+            '<button id="waSwitchBtn" title="Switch camera"><i class="fas fa-sync-alt"></i></button>' +
+            '<button id="waFlashBtn" title="Flashlight"><i class="fas fa-bolt"></i></button>';
+        cs.appendChild(col);
+
+        document.getElementById('waAddBtn').onclick = () => alert('Add person - coming soon');
+        document.getElementById('waSwitchBtn').onclick = switchCamera;
+        document.getElementById('waFlashBtn').onclick = toggleFlash;
+    }
+
+    // Inject bottom control bar
+    function buildBottomBar(){
+        if (cs.querySelector('.call-bottom-bar')) return;
+        const bar = document.createElement('div');
+        bar.className = 'call-bottom-bar';
+        bar.innerHTML =
+            '<button class="call-ctrl-btn"><i class="fas fa-ellipsis-h"></i></button>' +
+            '<button class="call-ctrl-btn" id="btnSpeaker" onclick="toggleSpeaker()"><i class="fas fa-volume-up"></i></button>' +
+            '<button class="call-ctrl-btn" id="btnVideo" onclick="toggleVideoTrack()"><i class="fas fa-video"></i></button>' +
+            '<button class="call-ctrl-btn" id="btnMute" onclick="toggleMute()"><i class="fas fa-microphone"></i></button>' +
+            '<button class="call-ctrl-btn red" onclick="endCall()"><i class="fas fa-phone-slash"></i></button>';
+        cs.appendChild(bar);
+    }
+
+    // Show buttons when call screen opens
+    const obs = new MutationObserver(() => {
+        if (cs.style.display === 'flex'){
+            buildButtons();
+            buildBottomBar();
+        }
+    });
+    obs.observe(cs, { attributes: true, attributeFilter: ['style'] });
+    if (cs.style.display === 'flex'){ buildButtons(); buildBottomBar(); }
+
+    // SWITCH CAMERA (front <-> back)
+    window.switchCamera = async function(){
+        if (!localStream) return;
+        const oldTrack = localStream.getVideoTracks()[0];
+        const cur = oldTrack && oldTrack.getSettings ? oldTrack.getSettings().facingMode : 'user';
+        const want = cur === 'environment' ? 'user' : 'environment';
+        try{
+            const ns = await navigator.mediaDevices.getUserMedia({ video:{ facingMode: want }, audio:false });
+            const newTrack = ns.getVideoTracks()[0];
+            // Replace track on all peer connections
+            Object.values(peerConnections).forEach(pc => {
+                const s = pc.getSenders().find(x => x.track && x.track.kind === 'video');
+                if (s) s.replaceTrack(newTrack).catch(()=>{});
+            });
+            if (oldTrack){ localStream.removeTrack(oldTrack); oldTrack.stop(); }
+            localStream.addTrack(newTrack);
+            const lv = document.getElementById('localVideo');
+            if (lv) lv.srcObject = localStream;
+            const btn = document.getElementById('waSwitchBtn');
+            if (btn) btn.classList.toggle('on', want === 'environment');
+        }catch(e){ alert('Switch failed: '+e.message); }
+    };
+
+    // FLASHLIGHT
+    let flashOn = false;
+    window.toggleFlash = async function(){
+        if (!localStream) return;
+        const vt = localStream.getVideoTracks()[0];
+        if (!vt){ alert('No camera'); return; }
+        try{
+            const caps = vt.getCapabilities ? vt.getCapabilities() : {};
+            if (!caps.torch){ alert('Flashlight not supported'); return; }
+            flashOn = !flashOn;
+            await vt.applyConstraints({ advanced:[{ torch: flashOn }] });
+            const btn = document.getElementById('waFlashBtn');
+            if (btn) btn.classList.toggle('on', flashOn);
+        }catch(e){ alert('Flashlight error'); }
+    };
+
+    // MUTE/UNMUTE
+    window.toggleMute = function(){
+        if (!localStream) return;
+        const t = localStream.getAudioTracks()[0];
+        if (!t) return;
+        t.enabled = !t.enabled;
+        const btn = document.getElementById('btnMute');
+        if (btn) btn.innerHTML = t.enabled ? '<i class="fas fa-microphone"></i>' : '<i class="fas fa-microphone-slash"></i>';
+    };
+
+    // VIDEO ON/OFF
+    window.toggleVideoTrack = function(){
+        if (!localStream) return;
+        const t = localStream.getVideoTracks()[0];
+        if (!t) return;
+        t.enabled = !t.enabled;
+        const btn = document.getElementById('btnVideo');
+        if (btn) btn.innerHTML = t.enabled ? '<i class="fas fa-video"></i>' : '<i class="fas fa-video-slash"></i>';
+    };
+
+    // SPEAKER (browser limitation)
+    window.toggleSpeaker = function(){
+        alert('Speaker toggled (uses default output)');
+    };
+})();
 </script>
 </body>
 </html>
