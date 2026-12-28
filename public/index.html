@@ -6698,10 +6698,10 @@ function cleanupCall() {
     console.log('📴 Call ended and cleaned up');
 }
 
-// Hook up end button
-document.getElementById('endCallBtn').onclick = endCall;
+// Hook up end button (null-safe so a missing button can't freeze the whole app)
+(document.getElementById('endCallBtn') || {}).onclick = endCall;
 // Mute / unmute mic
-document.getElementById('toggleAudioBtn').onclick = () => {
+(document.getElementById('toggleAudioBtn') || {}).onclick = () => {
     if (!localStream) return;
     const track = localStream.getAudioTracks()[0];
     if (!track) return;
@@ -6714,7 +6714,7 @@ document.getElementById('toggleAudioBtn').onclick = () => {
 };
 
 // Turn camera on / off
-document.getElementById('toggleVideoBtn').onclick = () => {
+(document.getElementById('toggleVideoBtn') || {}).onclick = () => {
     if (!localStream) return;
     const track = localStream.getVideoTracks()[0];
     if (!track) return;
@@ -9162,8 +9162,8 @@ async function loadContacts() {
     if (!chatList) return;
     chatList.innerHTML = '';
 
-    const archived = prefs.archived || [];
-    const pinned   = prefs.pinned   || [];
+        let archived = [], pinned = [];
+    try { archived = prefs.archived || []; pinned = prefs.pinned || []; } catch (e) {}
 
     // ---- build a normal row for any chat ----
     function makeRow(item) {
