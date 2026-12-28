@@ -3609,13 +3609,6 @@ body.dark-mode .so-row:active { background:#222d34; }
     </div>
 </div>
 <script>
-// When status owner receives a reaction → show flying emoji
-socket.on('statusReaction', (data) => {
-    // Only show animation if I'm viewing my own status
-    if (activeStatus && activeStatus.userId === getMyId()) {
-        spawnFlyingEmoji(data.emoji);
-    }
-});
 /* === Auto-retry fetch on cold start 503 + visible "Connecting…" toast === */
 window.showConnecting = function () {
   let t = document.getElementById('_coldToast');
@@ -3785,6 +3778,13 @@ function openCustomReactionPicker() {
     sheet.appendChild(inner);
     document.body.appendChild(sheet);
 }
+// When status owner receives a reaction → show flying emoji
+socket.on('statusReaction', (data) => {
+    // Only show animation if I'm viewing my own status
+    if (activeStatus && activeStatus.userId === getMyId()) {
+        spawnFlyingEmoji(data.emoji);
+    }
+});
 // ===== BAILEYS (real WhatsApp) QR viewer =====
 function openBaileysQr() {
     let m = document.getElementById('_baileysQrModal');
