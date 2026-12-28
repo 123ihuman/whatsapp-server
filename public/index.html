@@ -3608,6 +3608,7 @@ body.dark-mode .so-row:active { background:#222d34; }
         <button class="camera-switch" onclick="switchCamera()"><i class="fas fa-sync-alt"></i></button>
     </div>
 </div>
+<script>
 // When status owner receives a reaction → show flying emoji
 socket.on('statusReaction', (data) => {
     // Only show animation if I'm viewing my own status
