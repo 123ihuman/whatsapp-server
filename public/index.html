@@ -2333,6 +2333,26 @@ body.dark-mode .so-row:active { background:#222d34; }
 .flying-emoji:nth-child(3) { animation-delay: 0.2s; left: 55%; }
 .flying-emoji:nth-child(4) { animation-delay: 0.3s; left: 40%; }
 .flying-emoji:nth-child(5) { animation-delay: 0.4s; left: 60%; }
+/* === NATIVE APP TOUCH LOCK === */
+/* 1. Disable text selection on everything */
+body, .chat-item, .msg, button, i, .avatar, .header {
+    -webkit-user-select: none !important;
+    user-select: none !important;
+    -webkit-touch-callout: none !important; /* Disables the long-press copy/paste menu */
+}
+
+/* 2. Allow typing ONLY in the chat input box */
+input, textarea {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    -webkit-touch-callout: default !important;
+}
+
+/* 3. Make scrolling smooth and stop the whole page from bouncing */
+body {
+    overscroll-behavior: none;
+    touch-action: manipulation; /* Removes the 300ms tap delay */
+}
 </style>
 </head>
 <body>
