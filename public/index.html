@@ -9674,21 +9674,18 @@ async function loadContacts() {
         ).filter(p => p.length >= 8);
 
         // Step 3: If we have phone contacts, use the privacy-safe endpoint
-        if (phoneNumbers.length > 0) {
-            const res = await fetch('/api/users/match-contacts', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phones: phoneNumbers })
-            });
-            users = await res.json();
-                } else {
-            // Privacy: no contacts = empty list (like real WhatsApp on fresh install)
-                        // Desktop / no-permission: show app users + real WhatsApp (Baileys) contacts
-                    } else {
-            // Home page: ONLY show app users (clean list)
-            const res = await fetch('/api/users');
-            users = await res.json();
-        }
+                   if (phoneNumbers.length > 0) {
+               const res = await fetch('/api/users/match-contacts', {
+                   method: 'POST',
+                   headers: { 'Content-Type': 'application/json' },
+                   body: JSON.stringify({ phones: phoneNumbers })
+               });
+               users = await res.json();
+           } else {
+               // Home page: ONLY show app users (clean list)
+               const res = await fetch('/api/users');
+               users = await res.json();
+           }
 
         localStorage.setItem('wa_cached_users', JSON.stringify(users));
         
