@@ -1021,6 +1021,39 @@ app.get('/api/messages/last-timestamps', async (req, res) => {
         res.json(out);
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// ---------- PRIVACY: Only return users whose phone/email is in requester's contacts ----------
+app.post('/api/users/match-contacts', async (req, res) => {
+    try {
+        const { phones, emails } = req.body;
+        const phonesList = Array.isArray(phones) ? phones : [];
+        const emailsList = Array.isArray(emails) ? emails : [];
+
+        if (phonesList.length === 0 && emailsList.length === 0) {
+            return res.json([]); // No contacts → no one shown
+        }
+
+        // Normalize phones (strip +, spaces, dashes)
+        const normalizedPhones = phonesList.map(p => String(p).replace(/\D/g, '')).filter(p => p.length >= 8);
+        const normalizedEmails = emailsList.map(e => String(e).toLowerCase().trim()).filter(Boolean);
+
+        // Build query: identifier matches any phone OR email
+        const query = { $or: [] };
+        if (normalizedPhones.length) query.$or.push({ identifier: { $in: normalizedPhones } });
+        if (normalizedEmails.length) query.$or.push({ identifier: { $in: normalizedEmails } });
+
+        // Also match identifiers that END with any of the user's phones (handles 919876543210 vs 9876543210)
+        if (normalizedPhones.length) {
+            query.$or.push({
+                identifier: { $regex: '(' + normalizedPhones.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')$' }
+            });
+        }
+
+        const users = await User.find(query, { password: 0 }).sort({ name: 1 }).lean();
+        res.json(users);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
 app.get('/api/users', async (req, res) => {
     try {
         const list = await User.find({}, { password: 0 }).sort({ name: 1 }).lean();
@@ -1107,6 +1140,44 @@ app.post('/api/calls', async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 });
+// Insert a call-log message into the chat thread (so it shows like WhatsApp)
+app.post('/api/calls/log-to-chat', async (req, res) => {
+    try {
+        const { roomId, callerId, callerName, receiverId, receiverName, type, direction, duration, missed } = req.body;
+        if (!roomId) return res.status(400).json({ error: 'No roomId' });
+
+        // Build the display text
+        let text = '';
+        const icon = type === 'video' ? '📹' : '📞';
+        if (missed) text = `${icon} Missed ${type === 'video' ? 'video' : 'voice'} call`;
+        else if (direction === 'outgoing') text = `${icon} Outgoing ${type === 'video' ? 'video' : 'voice'} call${duration ? ' · ' + formatDuration(duration) : ''}`;
+        else text = `${icon} Incoming ${type === 'video' ? 'video' : 'voice'} call${duration ? ' · ' + formatDuration(duration) : ''}`;
+
+        const msg = await Message.create({
+            roomId,
+            sender: 'system',
+            senderName: 'System',
+            text,
+            mediaType: 'call_log',
+            callType: type,
+            callDirection: direction,
+            callDuration: duration || 0,
+            callMissed: !!missed,
+            system: true,
+            read: true
+        });
+        io.to(roomId).emit('newMessage', msg);
+        res.json({ ok: true, msg });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+function formatDuration(sec) {
+    sec = Math.floor(sec || 0);
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
 
 app.get('/api/calls/:userId', async (req, res) => {
     try {

@@ -4695,12 +4695,16 @@ refreshUnread();
 }
 function renderMessage(m) {
     const area = document.getElementById('messagesArea');
-    // System messages (e.g. "X added Y") render as centered grey pills
-    if (m.system) {
+        // System messages + call logs render as centered grey pills
+    if (m.system || m.mediaType === 'call_log') {
         const sys = document.createElement('div');
         sys.className = 'sys-msg';
         sys.dataset.msgId = m._id;
-        sys.innerText = m.text;
+        // Call log: add icon + time
+        const icon = m.callType === 'video' ? '📹' : '📞';
+        const dir = m.callMissed ? '❌ Missed' : (m.callDirection === 'outgoing' ? '↗️ Outgoing' : '↙️ Incoming');
+        const dur = m.callDuration ? ` · ${Math.floor(m.callDuration/60)}:${String(m.callDuration%60).padStart(2,'0')}` : '';
+        sys.innerHTML = `<span style="opacity:0.7">${icon} ${dir}${dur}</span><br><span style="font-size:11px;opacity:0.6">${new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>`;
         area.appendChild(sys);
         area.scrollTop = area.scrollHeight;
         return;
@@ -6768,6 +6772,8 @@ const rtcConfig = {
 };
 
 let currentCallType = 'audio';
+let __callStartTime = 0;
+let __callDurationTimer = null;
 let localStream = null;
 let peerConnections = {}; // Holds multiple connections for group calls
 let currentRoomId = null;
@@ -7085,10 +7091,32 @@ function cleanupCall() {
     peerConnections = {}; // Reset
 
     if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+if (__callDurationTimer) { clearInterval(__callDurationTimer); __callDurationTimer = null; }
+window.__callDuration = Math.floor((Date.now() - __callStartTime) / 1000);
     document.getElementById('callScreen').style.display = 'none';
     document.getElementById('localVideo').srcObject = null;
     document.getElementById('remoteVideo').srcObject = null;
     currentRoomId = null;
+    // Log the call into the chat thread (like WhatsApp)
+    if (currentRoomId && activeCallPeerId) {
+        const duration = window.__callDuration || 0;
+        const missed = duration === 0;
+        fetch('/api/calls/log-to-chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                roomId: currentRoomId,
+                callerId: getMyId(),
+                callerName: getMyName(),
+                receiverId: activeCallPeerId,
+                receiverName: activeCallPeerName || 'Unknown',
+                type: activeCallType || 'audio',
+                direction: 'outgoing',
+                duration,
+                missed
+            })
+        }).catch(e => console.warn('Call log failed', e));
+    }
     console.log('📴 Call ended and cleaned up');
 }
 
@@ -7623,6 +7651,8 @@ const av = document.getElementById('callAvatar');
 if (av) { av.innerText = name.charAt(0).toUpperCase(); av.style.background = '#00a884'; }
     document.getElementById('callStatus').innerText = 'Calling...';
     document.getElementById('callScreen').style.display = 'flex';
+__callStartTime = Date.now();
+__callDurationTimer = setInterval(() => { window.__callDuration = Math.floor((Date.now() - __callStartTime) / 1000); }, 1000);
     try {
         localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     } catch (e) { alert('Mic permission denied'); endCall(); return; }
@@ -7644,6 +7674,8 @@ const av = document.getElementById('callAvatar');
 if (av) { av.innerText = name.charAt(0).toUpperCase(); av.style.background = '#00a884'; }
     document.getElementById('callStatus').innerText = 'Calling...';
     document.getElementById('callScreen').style.display = 'flex';
+__callStartTime = Date.now();
+__callDurationTimer = setInterval(() => { window.__callDuration = Math.floor((Date.now() - __callStartTime) / 1000); }, 1000);
     try {
         localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
     } catch (e) { alert('Camera/Mic permission denied'); endCall(); return; }
