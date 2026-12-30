@@ -1276,6 +1276,29 @@ app.post('/api/groups/setIcon', async (req, res) => {
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// Match users by phone contacts (privacy-safe)
+app.post('/api/users/match-contacts', async (req, res) => {
+    try {
+        const { phones } = req.body;
+        if (!phones || !Array.isArray(phones)) {
+            return res.status(400).json({ error: 'No phone numbers provided' });
+        }
+
+        // Normalize all input numbers (remove +, spaces, dashes)
+        const normalizedPhones = phones.map(p => 
+            String(p).replace(/[\s\-\(\)\+]/g, '')
+        ).filter(p => p.length >= 8);
+
+        // Find users whose identifier matches any of these numbers
+        const users = await User.find({
+            identifier: { $in: normalizedPhones }
+        }, { password: 0 }).sort({ name: 1 }).lean();
+
+        res.json(users);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
 // Set group description
 app.post('/api/groups/setDescription', async (req, res) => {
   try {
