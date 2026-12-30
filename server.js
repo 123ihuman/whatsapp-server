@@ -272,6 +272,32 @@ app.get('/api/whatsapp-status', async (req, res) => {
         res.json(statuses);
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// Merged statuses: app statuses + real Baileys WhatsApp statuses
+app.get('/api/statuses-all', async (req, res) => {
+    try {
+        const [appStatuses, waStatuses] = await Promise.all([
+            Status.find().sort({ createdAt: -1 }).lean(),
+            WaStatus.find().sort({ createdAt: -1 }).lean()
+        ]);
+
+        // Normalize WaStatus to match Status shape
+        const waNormalized = waStatuses.map(s => ({
+            _id: s._id,
+            userId: 'wa_' + s.senderJid,
+            userName: s.senderName,
+            phone: s.senderJid.split('@')[0],
+            mediaUrl: s.mediaUrl,
+            mediaType: s.mediaType,
+            senderJid: s.senderJid,
+            createdAt: s.createdAt,
+            isBaileys: true
+        }));
+
+        res.json([...appStatuses, ...waNormalized]);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
 // ===============================================
 
 const callSchema = new mongoose.Schema({
@@ -1029,27 +1055,45 @@ app.post('/api/users/match-contacts', async (req, res) => {
         const emailsList = Array.isArray(emails) ? emails : [];
 
         if (phonesList.length === 0 && emailsList.length === 0) {
-            return res.json([]); // No contacts → no one shown
+            return res.json([]);
         }
 
-        // Normalize phones (strip +, spaces, dashes)
         const normalizedPhones = phonesList.map(p => String(p).replace(/\D/g, '')).filter(p => p.length >= 8);
         const normalizedEmails = emailsList.map(e => String(e).toLowerCase().trim()).filter(Boolean);
 
-        // Build query: identifier matches any phone OR email
+        // 1) Find registered app users
         const query = { $or: [] };
         if (normalizedPhones.length) query.$or.push({ identifier: { $in: normalizedPhones } });
         if (normalizedEmails.length) query.$or.push({ identifier: { $in: normalizedEmails } });
-
-        // Also match identifiers that END with any of the user's phones (handles 919876543210 vs 9876543210)
         if (normalizedPhones.length) {
             query.$or.push({
                 identifier: { $regex: '(' + normalizedPhones.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')$' }
             });
         }
+        const appUsers = await User.find(query, { password: 0 }).sort({ name: 1 }).lean();
 
-        const users = await User.find(query, { password: 0 }).sort({ name: 1 }).lean();
-        res.json(users);
+        // 2) Find Baileys WhatsApp contacts that match
+        const baileysContacts = await WaContact.find({
+            jid: { $regex: '(' + normalizedPhones.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')@s.whatsapp.net$' }
+        }).lean();
+
+        // 3) Merge: add Baileys contacts that aren't already registered app users
+        const registeredJids = new Set(appUsers.map(u => String(u.identifier).replace(/\D/g, '')));
+        const baileysToAdd = baileysContacts
+            .filter(c => {
+                const phone = c.jid.split('@')[0].replace(/\D/g, '');
+                return !registeredJids.has(phone);
+            })
+            .map(c => ({
+                _id: 'wa_' + c.jid,
+                identifier: c.jid.split('@')[0],
+                name: c.name || c.notify || c.jid.split('@')[0],
+                avatarUrl: null,
+                avatarVideo: null,
+                isBaileys: true
+            }));
+
+        res.json([...appUsers, ...baileysToAdd]);
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
@@ -1067,18 +1111,18 @@ app.get('/api/users', async (req, res) => {
             const hideLastSeen   = privacy.lastSeen === 'nobody';
             const hidePhoto      = privacy.profilePhoto === 'nobody';
             const hideAbout      = privacy.about === 'nobody';
-            return {
+                        return {
                 _id: u._id,
                 identifier: u.identifier,
                 name: u.name,
                 avatarUrl: hidePhoto ? null : u.avatarUrl,
+                avatarVideo: hidePhoto ? null : u.avatarVideo,   // 👈 ADD THIS LINE
                 about:     hideAbout ? null : (u.about || null),
                 lastSeen:  hideLastSeen ? null : u.lastSeen,
                 hideLastSeen,
                 hidePhoto,
                 hideAbout
             };
-        });
         res.json(out);
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -1348,28 +1392,6 @@ app.post('/api/groups/setIcon', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // Match users by phone contacts (privacy-safe)
-app.post('/api/users/match-contacts', async (req, res) => {
-    try {
-        const { phones } = req.body;
-        if (!phones || !Array.isArray(phones)) {
-            return res.status(400).json({ error: 'No phone numbers provided' });
-        }
-
-        // Normalize all input numbers (remove +, spaces, dashes)
-        const normalizedPhones = phones.map(p => 
-            String(p).replace(/[\s\-\(\)\+]/g, '')
-        ).filter(p => p.length >= 8);
-
-        // Find users whose identifier matches any of these numbers
-        const users = await User.find({
-            identifier: { $in: normalizedPhones }
-        }, { password: 0 }).sort({ name: 1 }).lean();
-
-        res.json(users);
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
 // Set group description
 app.post('/api/groups/setDescription', async (req, res) => {
   try {

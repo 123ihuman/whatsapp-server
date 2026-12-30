@@ -4404,11 +4404,10 @@ async function loadSelectContacts() {
                 body: JSON.stringify({ phones: phoneNumbers })
             });
             others = await res.json();
-        } else {
-            const res = await fetch('/api/users');
-            const allUsers = await res.json();
-            others = allUsers.filter(u => u._id !== getMyId());
+                } else {
+            users = [];
         }
+        const others = users.filter(u => u._id !== getMyId());
 
         list.innerHTML = '';
 
@@ -7188,7 +7187,7 @@ async function uploadStatus(event) {
 async function loadStatuses() {
     let list = [];
     try {
-        const res = await fetch('/api/status');
+        const res = await fetch('/api/statuses-all');
         list = await res.json();
         list.forEach(s => { if (!s.mediaUrl) s.mediaUrl = s.url; });   // 👈 fix broken image
         try {
@@ -9670,11 +9669,10 @@ async function loadContacts() {
                 body: JSON.stringify({ phones: phoneNumbers })
             });
             users = await res.json();
-        } else {
-            // Fallback: if no contacts permission, show all users (with warning)
-            console.warn('No phone contacts available. Showing all users.');
-            const res = await fetch('/api/users');
-            users = await res.json();
+                } else {
+            // Privacy: no contacts = empty list (like real WhatsApp on fresh install)
+            console.warn('No phone contacts available. Chat list will be empty until contacts are added.');
+            users = [];
         }
 
         localStorage.setItem('wa_cached_users', JSON.stringify(users));
