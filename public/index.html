@@ -4407,7 +4407,7 @@ async function loadSelectContacts() {
                 } else {
             users = [];
         }
-        const others = users.filter(u => u._id !== getMyId());
+        others = users.filter(u => u._id !== getMyId());
 
         list.innerHTML = '';
 
