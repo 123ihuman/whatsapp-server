@@ -2353,6 +2353,22 @@ body {
     overscroll-behavior: none;
     touch-action: manipulation; /* Removes the 300ms tap delay */
 }
+/* Fix scroll sensitivity - allow vertical scroll, block selection */
+#chatList, .chat-item {
+    touch-action: pan-y !important;
+    -webkit-overflow-scrolling: touch;
+}
+
+.chat-item {
+    -webkit-user-select: none !important;
+    user-select: none !important;
+    -webkit-touch-callout: none !important;
+}
+
+/* Cancel long-press on scroll */
+.chat-item.scrolling {
+    pointer-events: none;
+}
 </style>
 </head>
 <body>
@@ -7156,6 +7172,13 @@ async function loadStatuses() {
             }));
         } catch (e) { console.warn('WA status fetch failed'); }
         localStorage.setItem('wa_cached_statuses', JSON.stringify(list));
+// Filter out statuses older than 24 hours
+const DAY_MS = 24 * 60 * 60 * 1000;
+const now = Date.now();
+list = list.filter(s => {
+    const age = now - new Date(s.createdAt).getTime();
+    return age < DAY_MS;
+});
     } catch (e) {
         const cached = localStorage.getItem('wa_cached_statuses');
         if (cached) list = JSON.parse(cached);
@@ -7163,7 +7186,56 @@ async function loadStatuses() {
 
     const container = document.getElementById('recentUpdatesList');
     if (!container) return;
-    const myId = getMyId();
+        const myId = getMyId();
+
+    // ===== PRIVACY + 24H EXPIRY FILTER =====
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+
+    // 1) Remove statuses older than 24 hours
+    list = list.filter(s => {
+        const age = now - new Date(s.createdAt).getTime();
+        return age < DAY_MS;
+    });
+
+    // 2) Get phone contacts for privacy filtering
+    let phoneContacts = [];
+    try { phoneContacts = await getPhoneContacts(); } catch(e) {}
+
+    // Build set of my contact phone numbers (normalized)
+    const myContactPhones = new Set();
+    phoneContacts.forEach(c => {
+        (c.phones || []).forEach(p => {
+            const num = String(p).replace(/\D/g, '');
+            if (num.length >= 8) myContactPhones.add(num);
+        });
+    });
+
+    // 3) Get all app users to map userId → phone number
+    let appUsers = [];
+    try {
+        const r = await fetch('/api/users');
+        appUsers = await r.json();
+    } catch(e) {}
+
+    // 4) Filter: only show statuses from contacts (or my own)
+    list = list.filter(s => {
+        // Always show my own status
+        if (String(s.userId) === String(myId)) return true;
+
+        // For Baileys WhatsApp statuses (have senderJid like "919876543210@s.whatsapp.net")
+        if (s.senderJid) {
+            const jidPhone = s.senderJid.split('@')[0].replace(/\D/g, '');
+            return myContactPhones.has(jidPhone);
+        }
+
+        // For app-user statuses: find owner's phone number
+        const owner = appUsers.find(u => u._id === s.userId);
+        if (!owner) return false;
+        const ownerPhone = String(owner.identifier || '').replace(/\D/g, '');
+        return myContactPhones.has(ownerPhone);
+    });
+    // ===== END PRIVACY + 24H FILTER =====
 
     // group by user, oldest → newest
     const byUser = {};
@@ -7210,7 +7282,7 @@ async function loadStatuses() {
             '<div><div class="name">' + latest.userName + '</div>' +
             '<div class="time">' + new Date(latest.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
             (arr.length > 1 ? ' • ' + arr.length : '') + '</div></div>';
-        el.onclick = () => openStatusViewer(arr, 0);   // 👈 pass the whole array
+        el.onclick = () => openStatusViewer(arr, 0);
         container.appendChild(el);
     });
 }
@@ -9619,13 +9691,23 @@ async function loadContacts() {
             }
         };
         let lp = null;
-        el.addEventListener('touchstart', () => {
-            lp = setTimeout(() => {
-                if (typeof chatsSelectionMode !== 'undefined' && !chatsSelectionMode)
-                    enterChatsSelectionMode(item.roomId, item.name, item.userId || item.groupId);
-            }, 450);
-        }, { passive: true });
-        el.addEventListener('touchend', () => clearTimeout(lp));
+let touchStartY = 0;
+el.addEventListener('touchstart', (e) => {
+    touchStartY = e.touches[0].clientY;
+    lp = setTimeout(() => {
+        if (typeof chatsSelectionMode !== 'undefined' && !chatsSelectionMode) {
+            if (navigator.vibrate) navigator.vibrate(30);
+            enterChatsSelectionMode(item.roomId, item.name, item.userId || item.groupId);
+        }
+    }, 500);
+}, { passive: true });
+el.addEventListener('touchmove', (e) => {
+    // Cancel long-press if finger moves more than 10px (scrolling)
+    const dy = Math.abs(e.touches[0].clientY - touchStartY);
+    if (dy > 10) clearTimeout(lp);
+}, { passive: true });
+el.addEventListener('touchend', () => clearTimeout(lp));
+el.addEventListener('touchcancel', () => clearTimeout(lp));
 
         let avatarHtml, subHtml;
         if (item.me) {
