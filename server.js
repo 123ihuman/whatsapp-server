@@ -420,8 +420,28 @@ app.delete('/api/status/:statusId', async (req, res) => {
 });
 app.get('/api/status', async (req, res) => {
     try {
-        const list = await Status.find().sort({ createdAt: -1 });
-        res.json(list);
+        const [appList, waList] = await Promise.all([
+            Status.find().sort({ createdAt: -1 }).lean(),
+            WaStatus.find().sort({ createdAt: -1 }).lean()
+        ]);
+        // Shape Baileys statuses to match what the frontend renderer expects
+        const waNormalized = waList.map(s => ({
+            _id: s._id,
+            userId: 'wa_' + s.senderJid,
+            userName: s.senderName,
+            phone: String(s.senderJid || '').split('@')[0],
+            senderJid: s.senderJid,
+            mediaType: s.mediaType,
+            text: (s.mediaType === 'text') ? (s.mediaUrl || '') : null,
+            mediaUrl: (s.mediaType === 'text') ? null : (s.mediaUrl || null),
+            bgColor: null,
+            views: [],
+            createdAt: s.createdAt,
+            isBaileys: true
+        }));
+        const merged = [...appList, ...waNormalized]
+            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        res.json(merged);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
