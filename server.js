@@ -1028,6 +1028,18 @@ app.get('/api/whatsapp-qr', (req, res) => {
 });
 
 // Fetch Real WhatsApp Contacts
+// Baileys real WhatsApp contacts (used when phone-contacts API is unavailable, e.g. desktop)
+app.get('/api/contacts/baileys', async (req, res) => {
+    try {
+        const list = await WaContact.find().sort({ name: 1 }).lean();
+        res.json(list.map(c => ({
+            _id: 'wa_' + c.jid,
+            identifier: c.jid.split('@')[0],
+            name: c.name || c.notify || c.jid.split('@')[0],
+            avatarUrl: null, avatarVideo: null, isBaileys: true
+        })));
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/api/whatsapp-contacts', async (req, res) => {
     try {
         const contacts = await WaContact.find().sort({ name: 1 });
