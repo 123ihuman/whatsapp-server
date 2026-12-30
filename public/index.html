@@ -6143,7 +6143,10 @@ function ensureAiFab() {
     if (document.getElementById('aiFab')) return;
     const b = document.createElement('div');
     b.id = 'aiFab'; b.className = 'ai-fab';
-    b.innerHTML = '<i class="fas fa-sparkles"></i>';
+    b.innerHTML = 'AI';
+b.style.fontWeight = 'bold';
+b.style.fontSize = '16px';
+b.style.letterSpacing = '1px';
     b.title = 'Ask AI';
     b.onclick = openAiChat;
     document.body.appendChild(b);
@@ -9681,15 +9684,10 @@ async function loadContacts() {
                 } else {
             // Privacy: no contacts = empty list (like real WhatsApp on fresh install)
                         // Desktop / no-permission: show app users + real WhatsApp (Baileys) contacts
-            const [au, bc] = await Promise.all([
-                fetch('/api/users').then(r => r.json()).catch(() => []),
-                fetch('/api/contacts/baileys').then(r => r.json()).catch(() => [])
-            ]);
-            const seen = new Set();
-            users = [...au, ...bc].filter(u => {
-                const k = String(u.identifier || u._id);
-                if (seen.has(k)) return false; seen.add(k); return true;
-            });
+                    } else {
+            // Home page: ONLY show app users (clean list)
+            const res = await fetch('/api/users');
+            users = await res.json();
         }
 
         localStorage.setItem('wa_cached_users', JSON.stringify(users));
