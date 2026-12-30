@@ -7265,8 +7265,10 @@ list = list.filter(s => {
 
     // 4) Filter: only show statuses from contacts (or my own)
     list = list.filter(s => {
-        // Always show my own status
+                // Always show my own status
         if (String(s.userId) === String(myId)) return true;
+        // If phone contacts unavailable (e.g. desktop), don't filter others out
+        if (myContactPhones.size === 0) return true;
 
         // For Baileys WhatsApp statuses (have senderJid like "919876543210@s.whatsapp.net")
         if (s.senderJid) {

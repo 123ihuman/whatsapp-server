@@ -374,6 +374,20 @@ app.use(express.json());
 app.use(express.static('public'));
 
 // ---------- STATUS ROUTES ----------
+// Alias so frontend's POST /api/statuses-all also works (fixes the 404)
+app.post('/api/statuses-all', upload.single('media'), async (req, res) => {
+    try {
+        if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+        const { userId, userName, phone, mediaType } = req.body;
+        if (!userId || !userName || !mediaType) return res.status(400).json({ error: 'Missing fields' });
+        const status = await Status.create({
+            userId, userName, phone, mediaType,
+            mediaUrl: `/uploads/${req.file.filename}`
+        });
+        io.emit('newStatus', status);
+        res.json(status);
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
 app.post('/api/status', upload.single('media'), async (req, res) => {
     try {
                 if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
@@ -1584,5 +1598,49 @@ io.on('connection', (socket) => {
     });
 });
 
+// ---------- AUTO-CLEANUP: delete old uploads + old sent messages, keep scheduled ----------
+const UPLOADS_DIR = path.join(__dirname, 'public', 'uploads');
+const RETENTION_DAYS = 3; // 👈 change to 2 or 7 as you like
+const DAY = 24 * 60 * 60 * 1000;
+
+async function cleanupOldMedia() {
+    const cutoff = Date.now() - RETENTION_DAYS * DAY;
+    // 1) Delete uploaded files older than cutoff (by file mtime)
+    try {
+        const files = fs.readdirSync(UPLOADS_DIR);
+        for (const f of files) {
+            const fp = path.join(UPLOADS_DIR, f);
+            try {
+                const st = fs.statSync(fp);
+                if (st.isFile() && st.mtimeMs < cutoff) fs.unlinkSync(fp);
+            } catch (e) {}
+        }
+    } catch (e) { console.warn('cleanup scan failed', e.message); }
+
+    // 2) Delete OLD SENT messages + their media refs (never touch scheduled/pending)
+    try {
+        const oldMsgs = await Message.find({
+            createdAt: { $lt: new Date(cutoff) },
+            sent: true,                       // 👈 scheduled (sent:false) are NEVER deleted
+            $or: [{ scheduledAt: null }, { scheduledAt: { $lt: new Date() } }]
+        });
+        for (const m of oldMsgs) {
+            if (m.mediaUrl && m.mediaUrl.startsWith('/uploads/')) {
+                const fp = path.join(__dirname, 'public', m.mediaUrl);
+                try { fs.unlinkSync(fp); } catch (e) {}
+            }
+        }
+        await Message.deleteMany({
+            createdAt: { $lt: new Date(cutoff) },
+            sent: true,
+            $or: [{ scheduledAt: null }, { scheduledAt: { $lt: new Date() } }]
+        });
+        console.log(`🧹 Cleanup done: removed ${oldMsgs.length} old sent messages + expired files`);
+    } catch (e) { console.warn('cleanup msgs failed', e.message); }
+}
+
+// Run once on boot, then every 6 hours
+cleanupOldMedia();
+setInterval(cleanupOldMedia, 6 * 60 * 60 * 1000);
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Server running on port ${PORT}`));
