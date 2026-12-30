@@ -308,9 +308,6 @@ word-break: break-word !important;
 .archive-toggle i { color:#54656f;font-size:20px; }
 .archive-toggle span { font-size:15px;color:#54656f; }
 .archived-item { opacity:0.85; }
-.pinned-chats { background: #fff; border-bottom: 1px solid #f0f2f5; }
-        .pin-header { padding: 10px 15px; font-size: 14px; font-weight: 500; color: #008069; display: flex; justify-content: space-between; align-items: center; }
-    .incoming-call-screen { position: fixed; inset: 0; background: linear-gradient(180deg,#0b141a 0%,#1f2c33 100%); z-index: 6000; display: none; flex-direction: column; align-items: center; justify-content: space-between; padding: 80px 20px 60px; }
 .incoming-call-screen.active { display: flex; }
 .ic-header { text-align: center; color: #fff; }
 .ic-avatar { width: 120px; height: 120px; border-radius: 50%; background: #00a884; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 48px; margin: 0 auto 20px; animation: pulse 1.5s infinite; }
@@ -2008,7 +2005,6 @@ body.dark-mode .archived-folder .af-text { color: #e9edef; }
 body.dark-mode .archived-folder .af-icon { background: #025144; color: #25d366; }
 /* pinned header shown only when pinned exist */
 .pinned-chats { display: none; }
-.pinned-chats.has-pinned { display: block; }
 }
 /* ===== SELECT-CONTACT: frozen header + working search ===== */
 .sticky-header {
@@ -9781,10 +9777,12 @@ el.addEventListener('touchcancel', () => clearTimeout(lp));
                 <div class="chat-row-1"><span class="chat-name">${item.name}</span></div>
                 <div class="chat-row-2"><span class="chat-msg">${subHtml}</span></div>
             </div>`;
-        if (isPinned) {
+                if (isPinned) {
             const pin = document.createElement('i');
-            pin.className = 'fas fa-thumbtack pin-icon';
-            el.querySelector('.chat-row-2').appendChild(pin);
+            pin.className = 'fas fa-thumbtack';
+            pin.style.cssText = 'position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#8696a0;font-size:12px;';
+            el.style.position = 'relative';
+            el.appendChild(pin);
         }
         return el;
     }
@@ -9813,15 +9811,9 @@ el.addEventListener('touchcancel', () => clearTimeout(lp));
         chatList.appendChild(folder);
     }
 
-    // Pinned chats
+        // Pinned chats (no header — just show at top with pin icon in row)
     const pinnedChats = all.filter(c => pinned.includes(c.roomId) && !archived.includes(c.roomId));
-    const pinnedWrap = document.querySelector('.pinned-chats');
-    if (pinnedChats.length) {
-        if (pinnedWrap) pinnedWrap.classList.add('has-pinned');
-        pinnedChats.forEach(c => { const row = makeRow(c); if (row) chatList.appendChild(row); });
-    } else if (pinnedWrap) {
-        pinnedWrap.classList.remove('has-pinned');
-    }
+    pinnedChats.forEach(c => { const row = makeRow(c); if (row) chatList.appendChild(row); });
 
     // Regular chats
     const regular = all.filter(c => !pinned.includes(c.roomId) && !archived.includes(c.roomId));
