@@ -2413,27 +2413,33 @@ body {
     <div class="auth-box">
         <h2 id="authTitle">Sign in</h2>
         <div class="auth-error" id="authError"></div>
+
+        <!-- 1. GOOGLE LOGIN (First) -->
+        <button onclick="openMobileGoogleLogin()" style="width:100%; background:#fff; border:1px solid #ddd; padding:12px; border-radius:24px; display:flex; align-items:center; justify-content:center; gap:10px; cursor:pointer; margin-bottom:20px; color:#3c4043; font-weight:600; font-size:15px;">
+            <img src="https://fonts.gstatic.com/s/i/productlogos/googleg/v6/24px.svg" width="20">
+            Sign in with Google
+        </button>
+
+        <div style="margin:10px 0; text-align:center; color:#667781; font-size:13px;">OR</div>
+
+        <!-- 2. PHONE LOGIN (Second) -->
+        <div id="phoneLoginBox" style="display:flex; gap:10px; margin-bottom:10px;">
+            <input type="tel" id="authPhone" placeholder="9876543210" maxlength="10" style="flex-grow:1; padding:14px 16px; border:1px solid #ddd; border-radius:8px; font-size:16px; outline:none;">
+            <button onclick="sendPhoneOTP()" style="width:auto; padding:0 20px; border-radius:8px; background:#00a884; color:white; border:none; cursor:pointer;">OTP</button>
+        </div>
+        <div id="otpBox" style="display:none; margin-bottom:20px;">
+            <input type="text" id="authOtp" placeholder="Enter 6-digit OTP" maxlength="6" style="width:100%; padding:14px 16px; border:1px solid #ddd; border-radius:8px; font-size:16px; outline:none; margin-bottom:10px; box-sizing:border-box;">
+            <button onclick="verifyPhoneOTP()" style="width:100%; padding:14px; background:#00a884; color:white; border:none; border-radius:25px; font-size:16px; font-weight:500; cursor:pointer;">Verify OTP & Login</button>
+        </div>
+
+        <div style="margin:10px 0; text-align:center; color:#667781; font-size:13px;">OR</div>
+
+        <!-- 3. EMAIL/PASSWORD (Last) -->
         <input type="text" id="authIdentifier" placeholder="Phone or Email">
         <input type="text" id="authName" placeholder="Your name" style="display:none">
         <input type="email" id="authBackupEmail" placeholder="Backup email (for password reset)" style="display:none">
         <input type="password" id="authPassword" placeholder="Password">
-        <button id="authBtn" onclick="doAuth()">Sign in</button>
-<!-- Phone Login Section -->
-<div style="margin-top:15px; text-align:center;">
-    <span style="color:#667781; font-size:13px;">OR</span>
-</div>
-<div id="phoneLoginBox" style="display:flex; gap:10px; margin-top:10px;">
-    <input type="tel" id="authPhone" placeholder="9876543210" maxlength="10" style="flex-grow:1; padding:14px 16px; border:1px solid #ddd; border-radius:8px; font-size:16px; outline:none;">
-    <button onclick="sendPhoneOTP()" style="width:auto; padding:0 20px; border-radius:8px; margin-top:0;">Send OTP</button>
-</div>
-<div id="otpBox" style="display:none; margin-top:10px;">
-    <input type="text" id="authOtp" placeholder="Enter 6-digit OTP" maxlength="6" style="width:100%; padding:14px 16px; border:1px solid #ddd; border-radius:8px; font-size:16px; outline:none; margin-bottom:10px;">
-    <button onclick="verifyPhoneOTP()" style="width:100%; padding:14px; background:#00a884; color:white; border:none; border-radius:25px; font-size:16px; font-weight:500; cursor:pointer;">Verify OTP & Login</button>
-</div>
-<button onclick="openMobileGoogleLogin()" style="width:100%; background:#fff; border:1px solid #ddd; padding:12px; border-radius:24px; display:flex; align-items:center; justify-content:center; gap:10px; cursor:pointer; margin-top:14px; color:#3c4043; font-weight:600; font-size:15px;">
-    <img src="https://fonts.gstatic.com/s/i/productlogos/googleg/v6/24px.svg" width="20">
-    Sign in with Google
-</button>
+        <button id="authBtn" onclick="doAuth()" style="width:100%; padding:14px; background:#00a884; color:white; border:none; border-radius:25px; font-size:16px; font-weight:500; cursor:pointer; margin-top:10px;">Sign in</button>
     </div> <!-- 👈 CLOSES .auth-box -->
 </div> <!-- 👈 CLOSES #authScreen -->
 
@@ -9639,16 +9645,18 @@ async function batchChatAction(action) {
     } else if (action === 'mute') {
         alert(selectedChats.length + ' chats muted (demo)');
     } else if (action === 'delete') {
-        if (!confirm('Delete ' + selectedChats.length + ' chat(s)? This cannot be undone.')) return;
-        for (const c of selectedChats) {
-            try {
-                await fetch('/api/messages/deleteRoom', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ roomId: c.roomId })
-                });
-            } catch(e) {}
+    if (!confirm('Hide ' + selectedChats.length + ' chat(s) from home screen?')) return;
+    
+    // Add to hidden list
+    if (!prefs.hiddenChats) prefs.hiddenChats = [];
+    for (const c of selectedChats) {
+        if (!prefs.hiddenChats.includes(c.roomId)) {
+            prefs.hiddenChats.push(c.roomId);
         }
+    }
+    // Save to server
+    await savePrefs('hiddenChats', prefs.hiddenChats);
+}
     } else if (action === 'more') {
         alert('More actions coming soon');
     }
@@ -9713,11 +9721,16 @@ async function loadContacts() {
     if (!chatList) return;
     chatList.innerHTML = '';
 
-    let archived = [], pinned = [];
-    try { archived = prefs.archived || []; pinned = prefs.pinned || []; } catch (e) {}
+    let archived = [], pinned = [], hidden = [];
+try { 
+    archived = prefs.archived || []; 
+    pinned = prefs.pinned || []; 
+    hidden = prefs.hiddenChats || []; // 👈 NEW
+} catch (e) {}
 
     // Build chat rows
     function makeRow(item) {
+if (hidden.includes(item.roomId)) return null;
         const el = document.createElement('div');
         el.className = 'chat-item';
         el.dataset.roomId = item.roomId;
@@ -9809,14 +9822,14 @@ el.addEventListener('touchcancel', () => clearTimeout(lp));
     const pinnedWrap = document.querySelector('.pinned-chats');
     if (pinnedChats.length) {
         if (pinnedWrap) pinnedWrap.classList.add('has-pinned');
-        pinnedChats.forEach(c => chatList.appendChild(makeRow(c)));
+        pinnedChats.forEach(c => { const row = makeRow(c); if (row) chatList.appendChild(row); });
     } else if (pinnedWrap) {
         pinnedWrap.classList.remove('has-pinned');
     }
 
     // Regular chats
     const regular = all.filter(c => !pinned.includes(c.roomId) && !archived.includes(c.roomId));
-    regular.forEach(c => chatList.appendChild(makeRow(c)));
+    regular.forEach(c => { const row = makeRow(c); if (row) chatList.appendChild(row); });
 
     applyChatFilter();
     refreshUnread();
