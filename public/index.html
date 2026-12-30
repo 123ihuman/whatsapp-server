@@ -9644,19 +9644,15 @@ async function batchChatAction(action) {
         await savePrefs('archived', prefs.archived);
     } else if (action === 'mute') {
         alert(selectedChats.length + ' chats muted (demo)');
-    } else if (action === 'delete') {
-    if (!confirm('Hide ' + selectedChats.length + ' chat(s) from home screen?')) return;
-    
-    // Add to hidden list
-    if (!prefs.hiddenChats) prefs.hiddenChats = [];
-    for (const c of selectedChats) {
-        if (!prefs.hiddenChats.includes(c.roomId)) {
-            prefs.hiddenChats.push(c.roomId);
+        } else if (action === 'delete') {
+        if (!confirm('Hide ' + selectedChats.length + ' chat(s) from home screen?')) return;
+        if (!prefs.hiddenChats) prefs.hiddenChats = [];
+        for (const c of selectedChats) {
+            if (!prefs.hiddenChats.includes(c.roomId)) {
+                prefs.hiddenChats.push(c.roomId);
+            }
         }
-    }
-    // Save to server
-    await savePrefs('hiddenChats', prefs.hiddenChats);
-}
+        await savePrefs('hiddenChats', prefs.hiddenChats);
     } else if (action === 'more') {
         alert('More actions coming soon');
     }
