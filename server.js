@@ -1053,45 +1053,37 @@ app.post('/api/users/match-contacts', async (req, res) => {
         const { phones, emails } = req.body;
         const phonesList = Array.isArray(phones) ? phones : [];
         const emailsList = Array.isArray(emails) ? emails : [];
-
         if (phonesList.length === 0 && emailsList.length === 0) {
             return res.json([]);
         }
-
         const normalizedPhones = phonesList.map(p => String(p).replace(/\D/g, '')).filter(p => p.length >= 8);
         const normalizedEmails = emailsList.map(e => String(e).toLowerCase().trim()).filter(Boolean);
 
-        // 1) Find registered app users
         const query = { $or: [] };
         if (normalizedPhones.length) query.$or.push({ identifier: { $in: normalizedPhones } });
         if (normalizedEmails.length) query.$or.push({ identifier: { $in: normalizedEmails } });
         if (normalizedPhones.length) {
-            query.$or.push({
-                identifier: { $regex: '(' + normalizedPhones.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')$' }
-            });
+            const rx = normalizedPhones.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+            query.$or.push({ identifier: { $regex: '(' + rx + ')$' } });
         }
         const appUsers = await User.find(query, { password: 0 }).sort({ name: 1 }).lean();
 
-        // 2) Find Baileys WhatsApp contacts that match
-        const baileysContacts = await WaContact.find({
-            jid: { $regex: '(' + normalizedPhones.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')@s.whatsapp.net$' }
-        }).lean();
-
-        // 3) Merge: add Baileys contacts that aren't already registered app users
-        const registeredJids = new Set(appUsers.map(u => String(u.identifier).replace(/\D/g, '')));
-        const baileysToAdd = baileysContacts
-            .filter(c => {
-                const phone = c.jid.split('@')[0].replace(/\D/g, '');
-                return !registeredJids.has(phone);
-            })
-            .map(c => ({
-                _id: 'wa_' + c.jid,
-                identifier: c.jid.split('@')[0],
-                name: c.name || c.notify || c.jid.split('@')[0],
-                avatarUrl: null,
-                avatarVideo: null,
-                isBaileys: true
-            }));
+        let baileysToAdd = [];
+        if (normalizedPhones.length) {
+            const rx2 = normalizedPhones.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+            const baileysContacts = await WaContact.find({ jid: { $regex: '(' + rx2 + ')@s\\.whatsapp\\.net$' } }).lean();
+            const registered = new Set(appUsers.map(u => String(u.identifier).replace(/\D/g, '')));
+            baileysToAdd = baileysContacts
+                .filter(c => !registered.has(c.jid.split('@')[0].replace(/\D/g, '')))
+                .map(c => ({
+                    _id: 'wa_' + c.jid,
+                    identifier: c.jid.split('@')[0],
+                    name: c.name || c.notify || c.jid.split('@')[0],
+                    avatarUrl: null,
+                    avatarVideo: null,
+                    isBaileys: true
+                }));
+        }
 
         res.json([...appUsers, ...baileysToAdd]);
     } catch (e) {
@@ -1123,6 +1115,7 @@ app.get('/api/users', async (req, res) => {
                 hidePhoto,
                 hideAbout
             };
+        });
         res.json(out);
     } catch (err) {
         res.status(500).json({ error: err.message });
